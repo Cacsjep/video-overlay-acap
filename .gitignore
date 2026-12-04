@@ -1,0 +1,13 @@
+node_modules
+dist
+target
+build
+*.eap
+# The camera and its login, for the scripts. Never committed.
+camera.env
+# Video files: test clips are made by scripts/testclips.sh, downloads stay local.
+clips
+# Measurement runs name the camera's serial number; the table (results.csv) does not.
+results/*.json
+# The planning document of the proof of concept stays local.
+Video overlay ACAP PoC plan and draft spec.md

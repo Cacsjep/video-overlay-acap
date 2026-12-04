@@ -1,0 +1,26 @@
+# Builds both apps (.eap packages for aarch64 cameras) on every push and pull request.
+name: build
+on:
+  push:
+  pull_request:
+jobs:
+  eap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pages
+        run: |
+          for page in ui player-ui; do (cd $page && npm ci --no-audit --no-fund && npm run build); done
+      - name: Build image (ACAP SDK, Rust, FFmpeg's decoders)
+        run: docker build -t overlaybench-build .
+      - name: Binaries and packages
+        run: bash scripts/docker-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eap
+          path: build/*.eap
+          if-no-files-found: error

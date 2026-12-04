@@ -1,0 +1,201 @@
+# Video Overlay for Axis cameras
+
+An ACAP that plays video clips inside the camera's own video stream. Upload a clip, choose where
+in the picture it plays, and start it from the page, from a script, or from an event rule of the
+camera. Every viewer and every recording of the camera gets the clip in the picture: no extra
+stream, no server, no change at the video management system.
+
+Made for digital signage in a camera picture and for short clips on an event, for example
+"please drive forward" at a gate when a licence plate was read.
+
+![The page of the app](docs/screenshot.png)
+
+## What it does
+
+- **Clips** are uploaded in the page or over HTTP and kept on the camera. MPEG-2 or H.264, up to
+  1920 x 1080 and 30 pictures a second.
+- **Playback** once (the camera's own picture is back at the end) or looped, with an opacity.
+- **Placement** by dragging an outline over the live picture: move it, size it by a corner (it
+  keeps the shape of the clip), or press Full frame. The place is kept as fractions of the picture,
+  so the clip covers the same part of the picture in every stream, whatever its resolution.
+- **Presets** save a clip with its place under a name. Each preset has an address that plays it:
+  `POST /local/videooverlay/api/trigger/<name>`.
+- **Decoding on the camera's CPU**, drawing on its GPU. A full HD clip takes 10 to 15 % of the
+  CPU of an ARTPEC-8 camera, a 960 x 540 window about 6 %.
+
+## Status
+
+Version 0.5. Everything below was measured on one camera: an AXIS P3265-V (ARTPEC-8, AXIS OS
+12.11). Other chips and AXIS OS versions are untested. Read [Limits](#limits) before relying on it.
+
+## Install
+
+1. Get `Video_Overlay_<version>_aarch64.eap` from the releases of this repository, or build it
+   (see [Build](#build)).
+2. The package is not signed. On the camera, allow unsigned apps (Apps, the switch "Allow unsigned
+   apps"), then add the app and start it.
+3. Open the app's page: `https://<camera>/local/videooverlay/ui/`
+
+The camera needs AXIS OS 12.11 or later and a 64-bit ARM chip (ARTPEC-8 or ARTPEC-9).
+
+## Clips
+
+The camera decodes with its CPU, so the format of a clip decides how much of the camera it takes.
+Best is MPEG-2 without B-frames in a transport stream, which `scripts/convert.sh` makes from any
+video (it uses the ffmpeg of the build container, so the PC needs none):
+
+```
+bash scripts/convert.sh <video> [result.ts] [width, default 1920] [kbit/s, default 6000]
+```
+
+With an ffmpeg of your own, the same is:
+
+```
+ffmpeg -i <video> -an -vf "scale='min(1920,iw)':-2,fps=25,format=yuv420p" \
+  -c:v mpeg2video -b:v 6000k -maxrate 9000k -bufsize 4M -g 12 -bf 0 -f mpegts result.ts
+```
+
+The page says what each uploaded clip holds, and why when a clip cannot be played (larger than
+full HD, more than 30 pictures a second, a format the app does not decode) or is heavier than it
+has to be (ordinary H.264). MKV and WebM files must be converted.
+
+All clips together may take 400 MB. They are kept in the camera's own storage.
+
+## Start a clip from an event
+
+Save a preset in the page. In the camera's own page, under System, Events:
+
+1. Add a recipient of the type HTTP (or HTTPS) with the address
+   `http://127.0.0.1/local/videooverlay/api/trigger/<name of the preset>` and the login of an
+   administrator of the camera.
+2. Add a rule with your condition (an input, an analytics event, a schedule) and the action
+   "Send notification through HTTP", method POST, to that recipient.
+
+Any other system can do the same from outside with the camera's address.
+
+## HTTP API
+
+Under `https://<camera>/local/videooverlay/`, with the login of an administrator of the camera
+(digest or basic, as the camera is set up). Answers are JSON; an error is `{"error": "..."}` with
+a matching HTTP status. Requests that change something are POST, PUT or DELETE.
+
+| Request | What it does |
+| --- | --- |
+| `GET api/info` | The app, its version, the camera's resolution, the limits |
+| `GET api/media` | The clips: name, size, what the video holds, `problem` or `advice` if any |
+| `PUT api/media/<name>?offset=<n>` | One piece of a file, 4 MB at most. Offset 0 starts the file, every further piece continues where it ends |
+| `DELETE api/media/<name>` | Deletes a clip (and stops it if it plays) |
+| `POST api/play?file=<name>` | Plays a clip. Optional: `loop=1`, `opacity`, and the place `x`, `y`, `width`, `height` |
+| `POST api/stop` | Ends playback |
+| `GET api/status` | What plays: phase, pictures shown and not shown, load, the streams it is drawn into |
+| `GET api/events` | The status twice a second, as Server-Sent Events |
+| `GET api/presets` | The presets |
+| `PUT api/presets/<name>?file=...` | Saves a preset, with the same values as `api/play` |
+| `DELETE api/presets/<name>` | Deletes a preset |
+| `POST api/trigger/<name>` | Plays a preset |
+| `GET api/streams` | The camera's resolution and its open streams, as the app sees them |
+
+`x`, `y`, `width`, `height` and `opacity` are numbers from 0 to 1. The place is in fractions of
+the picture from its top left corner; without it the clip fills the picture. Names of clips and
+presets are letters, digits, `.`, `_` and `-`.
+
+A phase is `starting`, `playing`, `ended`, `stopped` or `error` (with the reason in `error`).
+One clip plays at a time: a new one replaces the one that plays.
+
+Example:
+
+```
+curl --anyauth -u root:<password> -k -X PUT --data-binary @clip.ts \
+  "https://<camera>/local/videooverlay/api/media/clip.ts?offset=0"
+curl --anyauth -u root:<password> -k -X POST \
+  "https://<camera>/local/videooverlay/api/play?file=clip.ts&x=0.6&y=0.6&width=0.35&height=0.35"
+```
+
+## How it works
+
+- FFmpeg's MPEG-2 and H.264 decoders (linked statically, LGPL parts only) decode on one thread into
+  a queue of four pictures.
+- The render thread hands the three planes of a picture to the GPU straight from the decoder's
+  memory, a shader converts them to RGB (BT.709), and the GPU draws into the overlay buffer of
+  the camera (Axoverlay 2, as a dma-buf). No copy of a picture is made on the CPU.
+- An overlay is made of pixels of one stream. The app asks the camera's video system which streams
+  are open and gives each one an overlay of its own, sized for that stream.
+- Rust, with a small C layer over FFmpeg. The camera's libraries are opened at run time, none is
+  linked, so one binary starts on every camera and says what is missing.
+- The page is plain JavaScript (built with Vite) and is inside the binary.
+
+## Measured
+
+AXIS P3265-V, clips of 10 s played once with a viewer on the 1080p stream. Share of the camera's
+whole CPU (four cores); no picture was lost in any run and the camera's stream kept 25 a second.
+
+| Clip | App's share of the CPU |
+| --- | --- |
+| Big Buck Bunny, 1920 x 1080, MPEG-2 without B-frames, 6 Mbit/s | 10 to 12 % |
+| Test pattern with noise, 1920 x 1080, MPEG-2 without B-frames, 8 Mbit/s | 15 % |
+| The same with B-frames | 21 % |
+| 1280 x 720, MPEG-2 without B-frames | 8 % |
+| 960 x 540 as a window | 6 to 7 % |
+| 960 x 540 window drawn into seven streams at once (320 x 180 to 1920 x 1080) | 8 % |
+| H.264 high profile, 1920 x 1080, 4 Mbit/s | 48 %, and 15 % of the pictures lost |
+
+How the format and the drawing path were chosen is in [docs/poc-results.md](docs/poc-results.md).
+
+## Limits
+
+- Tested on one camera model (ARTPEC-8, AXIS OS 12.11). Nothing is known about ARTPEC-9, ARTPEC-7
+  or AXIS OS 13.
+- No sound. No transparency inside a clip (only one opacity for the whole clip). One clip at a time.
+- Every open stream gets an overlay of its own, so each one adds GPU work. A full HD clip on many
+  streams at once was not measured.
+- In a stream of another shape than the camera's (4:3 from a 16:9 camera) the clip covers the same
+  fractions of the picture, so its shape follows the stream's.
+- A clip that is played once moves on in time while nobody watches; a looped clip waits.
+- Clips are kept in the camera's flash, not on the SD card.
+- Nothing plays by itself after a restart of the camera: a rule or a script has to start it.
+- The package is not signed.
+
+## Build
+
+Needs Docker and Node.js. On Windows:
+
+```
+.\build.ps1                 # both apps into build\*.eap
+.\deploy.ps1                # installs the player on the camera of camera.env
+```
+
+Elsewhere the same steps by hand:
+
+```
+(cd ui && npm ci && npm run build); (cd player-ui && npm ci && npm run build)
+docker build -t overlaybench-build .
+bash scripts/docker-build.sh
+```
+
+`camera.env` (never committed) names the camera for the scripts:
+
+```
+ip: 192.168.0.90
+username: root
+password: ...
+```
+
+Layout: `src/` is the shared library (overlay, GPU, decoder, HTTP), `src/bin/videooverlay` the
+player and `player-ui/` its page, `player-app/` its manifest. `src/bin/overlaybench`, `ui/` and
+`app/` are the benchmark app of the proof of concept.
+
+## Test
+
+```
+bash scripts/testclips.sh            # makes the test files in clips/t
+node scripts/e2e.mjs                 # every address of the API, from outside, about a minute
+node scripts/play.mjs <clip> [--loop] [--x= --y= --width= --height=] [--snapshot=file.jpg]
+```
+
+`e2e.mjs` uploads, plays, stops, saves and triggers through the camera's web server while it pulls
+the camera's stream, and checks the answers, also to bad requests. It leaves nothing on the camera.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The built apps contain FFmpeg under the LGPL: see
+[THIRD-PARTY.md](THIRD-PARTY.md).

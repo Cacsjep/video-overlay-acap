@@ -1,0 +1,27 @@
+/* Additions of the player page to the shared design. */
+.pane.output { height: auto; min-height: 0; }
+.pane.output .tiles { padding: 8px; }
+.row input[type='text'] { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 15px; background: var(--group); font-size: 13px; }
+.row .pill.tiny { flex: none; background: var(--group); }
+.row .pill.tiny:hover:not(:disabled) { background: var(--group-hover); }
+.row .pill.tiny.go { background: var(--fill); color: var(--on-fill); padding: 0 12px; }
+.row.clip { cursor: pointer; background: var(--strip); }
+.row.clip:hover { background: var(--strip-hover); }
+.row.clip[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+.row.clip.bad .sub { color: var(--orange); }
+.bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 0.2s; }
+.note { margin: 0; padding: 2px 4px 0; font-size: 12px; line-height: 1.45; color: var(--sec); }
+.note code { font: 11px var(--mono); color: var(--text); word-break: break-all; user-select: all; }
+.frame { position: absolute; pointer-events: none; }
+.place { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 4px; background: rgba(255, 204, 51, 0.08); pointer-events: auto; cursor: move; touch-action: none; }
+.place:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.place.full { background: none; }
+.corner { position: absolute; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 0 2px #000; }
+.corner::after { content: ''; position: absolute; inset: -10px; }
+.corner.tl { left: -9px; top: -9px; cursor: nwse-resize; }
+.corner.tr { right: -9px; top: -9px; cursor: nesw-resize; }
+.corner.bl { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.corner.br { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.place.full .corner.tl { left: 2px; top: 2px; } .place.full .corner.tr { right: 2px; top: 2px; }
+.place.full .corner.bl { left: 2px; bottom: 2px; } .place.full .corner.br { right: 2px; bottom: 2px; }
+.note.bad { color: var(--red); }

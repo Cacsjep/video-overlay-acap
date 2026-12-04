@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffcc33'/%3E%3Cpath d='M14 18h36v28H14zM20 24v16h24V24z' fill='%23000' fill-rule='evenodd'/%3E%3Cpath d='M28 27v10l9-5z' fill='%23000'/%3E%3C/svg%3E">
+<title>Video Overlay</title>
+<!-- The page of the player app, one black page,
+     surfaces with controls in notches cut from their edges, strips for lists, one yellow accent. -->
+<!-- The theme is set before the first paint. A file, not inline: the camera forbids inline scripts. -->
+<script src="./theme.js"></script>
+<script type="module" src="./src/main.js"></script>
+</head>
+<body>
+<div class="screen">
+  <div class="work">
+    <section class="pane live" aria-label="Live picture">
+      <div class="surface">
+        <video id="liveVideo" muted playsinline></video>
+        <div class="frame" id="frame"><div class="place" id="place" tabindex="0" role="group" aria-label="Where the clip plays. Drag to move, drag a corner to size, or use the arrow keys (with Shift to size)." hidden><i class="corner tl" data-corner="tl"></i><i class="corner tr" data-corner="tr"></i><i class="corner bl" data-corner="bl"></i><i class="corner br" data-corner="br"></i></div></div>
+        <div class="state" id="liveState">Connecting to the camera…</div>
+      </div>
+      <div class="notch tl xs">
+        <span class="badge" id="runBadge">Idle</span>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny" id="fullBtn" aria-pressed="false" data-tip="The clip fills the whole picture. Turn it off to place it as a window: drag the outline to move it, a corner to size it."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z"/></svg>Full frame</button>
+        <button class="pill tiny" id="liveBtn" aria-pressed="true" data-tip="The camera's picture as viewers get it, with the clip in it. A clip is only drawn while somebody watches a stream."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M17,10.5V7A1,1 0 0,0 16,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16A1,1 0 0,0 17,17V13.5L21,17.5V6.5L17,10.5Z"/></svg>Live</button>
+        <button class="pill tiny icon" id="themeBtn" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18M12,16V8A4,4 0 0,0 8,12A4,4 0 0,0 12,16M11,1H13V4H11V1M11,20H13V23H11V20M1,11H4V13H1V11M20,11H23V13H20V11Z"/></svg></button>
+      </div>
+      <div class="notch bc">
+        <button class="pill primary lead run" id="runBtn"></button>
+      </div>
+    </section>
+
+    <section class="pane output" aria-label="Playback">
+      <div class="surface">
+        <div class="tiles" id="tiles"></div>
+      </div>
+    </section>
+  </div>
+
+  <aside class="pane side" aria-label="Clips and presets">
+    <div class="surface"><div class="scroll"><main id="sideMain">
+      <div class="caprow"><h2 class="cap">Clips <span id="storage"></span></h2><button class="pill tiny" id="uploadBtn">Upload</button></div>
+      <div class="group" id="clips" role="radiogroup" aria-label="Clip"></div>
+      <input type="file" id="file" accept="video/*,.ts,.m2v,.mpg,.mpeg,.mp4,.mov,.h264" hidden>
+      <p class="note" id="message" role="status"></p>
+      <h2 class="cap">Playback</h2>
+      <div class="group" id="settings"></div>
+      <h2 class="cap">Presets</h2>
+      <div class="group">
+        <div class="row"><input type="text" id="presetName" maxlength="40" placeholder="Name, for example drive-forward" aria-label="Name of the preset"><button class="pill tiny" id="saveBtn">Save</button></div>
+      </div>
+      <div class="group" id="presets"></div>
+      <p class="note" id="triggerNote" hidden>To play a preset from an event rule of the camera (gate, licence plate, schedule), let the rule send an HTTP POST with an administrator's login to <code id="triggerUrl"></code></p>
+    </main></div></div>
+  </aside>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+</body>
+</html>

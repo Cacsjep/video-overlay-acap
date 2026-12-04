@@ -1,0 +1,35 @@
+[package]
+name = "overlaycore"
+description = "Video overlay for Axis cameras: the player app (videooverlay) and the benchmark app (overlaybench)"
+version = "0.5.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "overlaybench"
+path = "src/bin/overlaybench/main.rs"
+
+[[bin]]
+name = "videooverlay"
+path = "src/bin/videooverlay/main.rs"
+
+[features]
+# The camera build: the built pages (ui/dist, player-ui/dist) are inside the binaries.
+embed = []
+
+[build-dependencies]
+flate2 = "1"
+cc = "1"
+
+[dependencies]
+# Every camera library is opened at run time (dlopen), never linked.
+libloading = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

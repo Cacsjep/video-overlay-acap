@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffcc33'/%3E%3Cpath d='M14 18h36v28H14zM20 24v16h24V24z' fill='%23000' fill-rule='evenodd'/%3E%3Cpath d='M28 27v10l9-5z' fill='%23000'/%3E%3C/svg%3E">
+<title>Overlay Bench</title>
+<!-- The page of the benchmark app, one black page,
+     surfaces with controls in notches cut from their edges, strips for lists, one yellow accent. -->
+<!-- The theme is set before the first paint. A file, not inline: the camera forbids inline scripts. -->
+<script src="./theme.js"></script>
+<script type="module" src="./src/main.js"></script>
+</head>
+<body>
+<div class="screen">
+  <div class="work">
+    <section class="pane live" aria-label="Live picture">
+      <div class="surface">
+        <video id="liveVideo" muted playsinline></video>
+        <div class="state" id="liveState">Connecting to the camera…</div>
+      </div>
+      <div class="notch tl xs">
+        <span class="badge" id="runBadge">Idle</span>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny" id="liveBtn" aria-pressed="true" data-tip="The live picture is a viewer of its own. Turn it off to measure without one."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M17,10.5V7A1,1 0 0,0 16,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16A1,1 0 0,0 17,17V13.5L21,17.5V6.5L17,10.5Z"/></svg>Live</button>
+        <button class="pill tiny icon" id="themeBtn" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18M12,16V8A4,4 0 0,0 8,12A4,4 0 0,0 12,16M11,1H13V4H11V1M11,20H13V23H11V20M1,11H4V13H1V11M20,11H23V13H20V11Z"/></svg></button>
+      </div>
+      <div class="notch bc">
+        <button class="pill primary lead run" id="runBtn"></button>
+      </div>
+    </section>
+
+    <section class="pane output" aria-label="Measurements">
+      <div class="surface">
+        <div class="tiles" id="tiles"></div>
+        <div class="chart" id="chart" role="img" aria-label="Work per frame, per second"></div>
+        <div class="lines" id="lines" role="log"></div>
+        <div class="state" id="outEmpty">Choose an experiment and press Run</div>
+      </div>
+    </section>
+  </div>
+
+  <aside class="pane side" aria-label="Experiments">
+    <div class="surface"><div class="scroll"><main id="sideMain">
+      <h2 class="cap">Experiment</h2>
+      <div class="group" id="modes" role="radiogroup" aria-label="Experiment"></div>
+      <h2 class="cap">Settings</h2>
+      <div class="group" id="settings"></div>
+      <div class="caprow"><h2 class="cap">Results</h2><button class="pill tiny" id="clearBtn" hidden>Clear</button></div>
+      <div class="group" id="results"></div>
+      <h2 class="cap">Device</h2>
+      <div class="group" id="device"></div>
+    </main></div></div>
+  </aside>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+</body>
+</html>

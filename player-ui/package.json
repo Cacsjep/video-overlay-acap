@@ -1,0 +1,16 @@
+{
+  "name": "videooverlay-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode camera",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "media-stream-library": "^13.3.3"
+  },
+  "devDependencies": {
+    "vite": "^6.0.3"
+  }
+}

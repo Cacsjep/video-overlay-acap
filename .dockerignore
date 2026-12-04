@@ -1,0 +1,2 @@
+# The image holds tools only; the sources are copied into a container by scripts/docker-build.sh.
+*

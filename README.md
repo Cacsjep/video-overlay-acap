@@ -12,8 +12,12 @@ Made for digital signage in a camera picture and for short clips on an event, fo
 
 ## What it does
 
-- **Clips** are uploaded in the page or over HTTP and kept on the camera. MPEG-2 or H.264, up to
-  1920 x 1080 and 30 pictures a second.
+- **Clips** are uploaded in the page or over HTTP, as any common video file (MP4, MOV, MKV, WebM,
+  AVI, TS with H.264, H.265, MPEG-4, VP8, VP9 or MPEG-2, up to 4K). The camera converts each upload
+  itself to the format it plays with the least CPU.
+- **Storage** on the SD card when the camera has one, or in the camera's own memory (200 MB for
+  clips). The page shows the free space of both and lets you choose; an upload that does not fit
+  is refused before it starts.
 - **Playback** once (the camera's own picture is back at the end) or looped, with an opacity.
 - **Placement** by dragging an outline over the live picture: move it, size it by a corner (it
   keeps the shape of the clip), or press Full frame. The place is kept as fractions of the picture,
@@ -25,7 +29,7 @@ Made for digital signage in a camera picture and for short clips on an event, fo
 
 ## Status
 
-Version 0.5. Everything below was measured on one camera: an AXIS P3265-V (ARTPEC-8, AXIS OS
+Version 0.6. Everything below was measured on one camera: an AXIS P3265-V (ARTPEC-8, AXIS OS
 12.11). Other chips and AXIS OS versions are untested. Read [Limits](#limits) before relying on it.
 
 ## Install
@@ -40,26 +44,33 @@ The camera needs AXIS OS 12.11 or later and a 64-bit ARM chip (ARTPEC-8 or ARTPE
 
 ## Clips
 
-The camera decodes with its CPU, so the format of a clip decides how much of the camera it takes.
-Best is MPEG-2 without B-frames in a transport stream, which `scripts/convert.sh` makes from any
-video (it uses the ffmpeg of the build container, so the PC needs none):
+Upload any video. The camera decodes with its CPU, so the format of a clip decides how much of the
+camera it takes: ordinary H.264 at full HD does not even keep up. So after every upload, from the
+page or over the API, the camera converts the file in the background to MPEG-2 without B-frames in
+a transport stream, 25 pictures a second, at most 1920 x 1080 (larger videos are scaled down,
+videos from a phone held upright are turned). A file that already is like that is left as it is.
+
+- The clip keeps its name, so presets and scripts that name it go on working.
+- The list (`api/media`, and the page) shows `waiting`, `converting` with the progress, `ready`,
+  or `failed` with the reason. A clip plays once it is ready.
+- Converting takes one core at low priority and goes on, slower, while another clip plays. On an
+  ARTPEC-8 camera a 1280 x 720 video takes about twice its length, a 1920 x 1080 one about seven times.
+- No sound is kept.
+
+To convert on a PC instead (it is much faster), `scripts/convert.sh` makes the same kind of file
+with the ffmpeg of the build container:
 
 ```
 bash scripts/convert.sh <video> [result.ts] [width, default 1920] [kbit/s, default 6000]
 ```
 
-With an ffmpeg of your own, the same is:
+### Where clips are kept
 
-```
-ffmpeg -i <video> -an -vf "scale='min(1920,iw)':-2,fps=25,format=yuv420p" \
-  -c:v mpeg2video -b:v 6000k -maxrate 9000k -bufsize 4M -g 12 -bf 0 -f mpegts result.ts
-```
-
-The page says what each uploaded clip holds, and why when a clip cannot be played (larger than
-full HD, more than 30 pictures a second, a format the app does not decode) or is heavier than it
-has to be (ordinary H.264). MKV and WebM files must be converted.
-
-All clips together may take 400 MB. They are kept in the camera's own storage.
+On the SD card when one is in the camera and can be written, in the app's own folder there.
+Without a card, or when you choose it, in the camera's own memory, where all clips together may
+take 200 MB. `api/storage` and the page show the room of both. An upload says where it goes with
+`store=sd` or `store=flash` and how large the file is with `size=`; a file that does not fit is
+refused with status 507 before a byte of it is kept.
 
 ## Start a clip from an event
 
@@ -82,8 +93,9 @@ a matching HTTP status. Requests that change something are POST, PUT or DELETE.
 | Request | What it does |
 | --- | --- |
 | `GET api/info` | The app, its version, the camera's resolution, the limits |
-| `GET api/media` | The clips: name, size, what the video holds, `problem` or `advice` if any |
-| `PUT api/media/<name>?offset=<n>` | One piece of a file, 4 MB at most. Offset 0 starts the file, every further piece continues where it ends |
+| `GET api/storage` | The SD card and the camera's own memory: available or why not, bytes free, used by clips, in all |
+| `GET api/media` | The clips: name, size, storage, `state` of the conversion, what the video holds, `problem` or `advice` if any; and the storages |
+| `PUT api/media/<name>?offset=<n>` | One piece of a file, 4 MB at most. Offset 0 starts the file, every further piece continues where it ends. With offset 0 also `store=sd` or `flash` (default: the SD card if it can be used) and `size=<bytes of the whole file>` |
 | `DELETE api/media/<name>` | Deletes a clip (and stops it if it plays) |
 | `POST api/play?file=<name>` | Plays a clip. Optional: `loop=1`, `opacity`, and the place `x`, `y`, `width`, `height` |
 | `POST api/stop` | Ends playback |
@@ -108,13 +120,13 @@ Example:
 curl --anyauth -u root:<password> -k -X PUT --data-binary @clip.ts \
   "https://<camera>/local/videooverlay/api/media/clip.ts?offset=0"
 curl --anyauth -u root:<password> -k -X POST \
-  "https://<camera>/local/videooverlay/api/play?file=clip.ts&x=0.6&y=0.6&width=0.35&height=0.35"
+  "https://<camera>/local/videooverlay/api/play?file=clip.mp4&x=0.6&y=0.6&width=0.35&height=0.35"
 ```
 
 ## How it works
 
-- FFmpeg's MPEG-2 and H.264 decoders (linked statically, LGPL parts only) decode on one thread into
-  a queue of four pictures.
+- FFmpeg (linked statically, LGPL parts only) converts uploads to MPEG-2 on a background thread
+  and decodes the clip that plays on one thread into a queue of four pictures.
 - The render thread hands the three planes of a picture to the GPU straight from the decoder's
   memory, a shader converts them to RGB (BT.709), and the GPU draws into the overlay buffer of
   the camera (Axoverlay 2, as a dma-buf). No copy of a picture is made on the CPU.
@@ -151,7 +163,8 @@ How the format and the drawing path were chosen is in [docs/poc-results.md](docs
 - In a stream of another shape than the camera's (4:3 from a 16:9 camera) the clip covers the same
   fractions of the picture, so its shape follows the stream's.
 - A clip that is played once moves on in time while nobody watches; a looped clip waits.
-- Clips are kept in the camera's flash, not on the SD card.
+- Converting on the camera is slow (see Clips), and AV1 is not decoded.
+- A clip on the SD card stops with an error when the card is taken out while it plays.
 - Nothing plays by itself after a restart of the camera: a rule or a script has to start it.
 - The package is not signed.
 

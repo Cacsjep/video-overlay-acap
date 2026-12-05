@@ -43,10 +43,12 @@
 
   <aside class="pane side" aria-label="Clips and presets">
     <div class="surface"><div class="scroll"><main id="sideMain">
-      <div class="caprow"><h2 class="cap">Clips <span id="storage"></span></h2><button class="pill tiny" id="uploadBtn">Upload</button></div>
+      <div class="caprow"><h2 class="cap">Clips</h2><button class="pill tiny" id="uploadBtn" data-tip="Any video file. After the upload the camera converts it to the format it plays best (MPEG-2, 25 pictures a second, full HD at most), which takes a while.">Upload</button></div>
       <div class="group" id="clips" role="radiogroup" aria-label="Clip"></div>
-      <input type="file" id="file" accept="video/*,.ts,.m2v,.mpg,.mpeg,.mp4,.mov,.h264" hidden>
+      <input type="file" id="file" accept="video/*,.ts,.m2v,.mpg,.mpeg,.mp4,.mov,.mkv,.webm,.h264" hidden>
       <p class="note" id="message" role="status"></p>
+      <h2 class="cap">Uploads go to</h2>
+      <div class="group" id="stores" role="radiogroup" aria-label="Where uploads are kept"></div>
       <h2 class="cap">Playback</h2>
       <div class="group" id="settings"></div>
       <h2 class="cap">Presets</h2>

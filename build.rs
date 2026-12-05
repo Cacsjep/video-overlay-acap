@@ -13,12 +13,13 @@ fn main() {
     // The decoder layer (src/dec.c) and FFmpeg's libraries, linked statically. FFMPEG_DIR is the
     // prefix FFmpeg was installed to (see the Dockerfile).
     let ffmpeg = std::env::var("FFMPEG_DIR").expect("FFMPEG_DIR must name the built FFmpeg (see the Dockerfile)");
-    cc::Build::new().file("src/dec.c").include(format!("{ffmpeg}/include")).opt_level(2).compile("dec");
+    cc::Build::new().file("src/dec.c").file("src/conv.c").include(format!("{ffmpeg}/include")).opt_level(2).compile("dec");
     println!("cargo:rustc-link-search=native={ffmpeg}/lib");
-    for library in ["avformat", "avcodec", "avutil"] {
+    for library in ["avformat", "avcodec", "swscale", "avutil"] {
         println!("cargo:rustc-link-lib=static={library}");
     }
     println!("cargo:rerun-if-changed=src/dec.c");
+    println!("cargo:rerun-if-changed=src/conv.c");
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
     println!("cargo:rerun-if-changed=build.rs");
 }

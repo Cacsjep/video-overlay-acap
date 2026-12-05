@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Where uploaded video files live, below the app's folder. Survives updates of the app.
+/// Where uploaded video files live in the camera's own storage, below the app's folder. Survives
+/// updates of the app. Files on the SD card are in the app's folder there.
 pub const MEDIA: &str = "localdata/media";
 /// Fastest playback the drawing path holds (measured on ARTPEC-8: about 32 ms per full HD frame).
 const MAX_FPS: f64 = 30.5;
@@ -27,6 +28,8 @@ const MAX_FPS: f64 = 30.5;
 #[derive(Clone, Debug)]
 pub struct Play {
     pub file: String,
+    /// Where the file is: on the SD card or in the camera's own storage.
+    pub path: String,
     pub looped: bool,
     pub x: f64,
     pub y: f64,
@@ -107,7 +110,7 @@ pub fn playable(info: &Info) -> Result<(), String> {
 pub fn advice(info: &Info) -> Option<String> {
     let large = info.width as u64 * info.height as u64 > 1280 * 720;
     if info.codec == "h264" && large && (info.b_frames || info.profile.starts_with("High") || info.profile == "Main") {
-        return Some(format!("H.264 {} at this size is heavy for the camera and may not keep up. Convert the clip to MPEG-2.", if info.profile.is_empty() { "of this kind" } else { &info.profile }));
+        return Some(format!("H.264 {} at this size is heavy for the camera and may not keep up.", if info.profile.is_empty() { "of this kind" } else { &info.profile }));
     }
     // B-frames in MPEG-2 cost more too, but the file's header does not say whether it has any.
     None
@@ -299,7 +302,7 @@ const ASK_AGAIN: Duration = Duration::from_secs(3);
 fn render(session: &Session, axo: &Axo, vdo: &Arc<Vdo>) -> Result<(), String> {
     let play = &session.play;
     // One thread inside the decoder: measured, a second one costs more CPU and shows no more pictures.
-    let video = Video::open(&format!("{MEDIA}/{}", play.file), 1, play.looped)?;
+    let video = Video::open(&play.path, 1, play.looped)?;
     let info = video.info.clone();
     session.state.lock().unwrap().info = Some(info.clone());
     playable(&info)?;

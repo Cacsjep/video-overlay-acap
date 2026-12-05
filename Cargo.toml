@@ -1,7 +1,7 @@
 [package]
 name = "overlaycore"
 description = "Video overlay for Axis cameras: the player app (videooverlay) and the benchmark app (overlaybench)"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 
 [lib]

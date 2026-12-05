@@ -71,6 +71,91 @@ pub struct Info {
     pub b_frames: bool,
 }
 
+#[repr(C)]
+struct ConvInfo {
+    width: c_int,
+    height: c_int,
+    fps_num: c_int,
+    fps_den: c_int,
+    duration_ms: c_longlong,
+    codec: [c_char; 32],
+    pixel_format: [c_char; 32],
+    rotation: c_int,
+}
+
+extern "C" {
+    fn conv_probe(path: *const c_char, info: *mut ConvInfo, err: *mut c_char, err_size: c_int) -> c_int;
+    fn conv_run(input: *const c_char, output: *const c_char, tick: unsafe extern "C" fn(*mut c_void, f64) -> c_int, user: *mut c_void, err: *mut c_char, err_size: c_int) -> c_int;
+}
+
+/// What an uploaded file holds, as far as it matters for converting it (see conv.c).
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub duration_ms: i64,
+    pub codec: String,
+    pub pixel_format: String,
+    /// Degrees the picture is turned for showing.
+    pub rotation: u32,
+}
+
+impl Source {
+    /// Is the file already what the camera plays with the least CPU? Then it is left as it is.
+    pub fn fits(&self) -> bool {
+        self.codec == "mpeg2video" && self.width <= 1920 && self.height <= 1088 && self.fps <= 30.5 && self.rotation == 0 && (self.pixel_format == "yuv420p" || self.pixel_format == "yuvj420p")
+    }
+
+    /// Bytes the converted file will take, roughly (the rate conv.c asks the encoder for).
+    pub fn converted_size(&self) -> u64 {
+        let (w, h) = if self.rotation % 180 == 90 { (self.height, self.width) } else { (self.width, self.height) };
+        let scale = (1920.0 / w.max(1) as f64).min(1080.0 / h.max(1) as f64).min(1.0);
+        let rate = (w as f64 * scale * h as f64 * scale * 2.9).max(1_500_000.0);
+        (self.duration_ms.max(0) as f64 / 1000.0 * rate / 8.0 * 1.1) as u64
+    }
+}
+
+/// What a file holds, without decoding it. An Err says why it cannot be converted.
+pub fn source(path: &str) -> Result<Source, String> {
+    let c_path = CString::new(path).map_err(|_| "The file name holds a zero byte".to_string())?;
+    let mut err = [0 as c_char; 256];
+    let mut info: ConvInfo = unsafe { std::mem::zeroed() };
+    if unsafe { conv_probe(c_path.as_ptr(), &mut info, err.as_mut_ptr(), err.len() as c_int) } != 0 {
+        return Err(unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy().into_owned());
+    }
+    Ok(Source {
+        width: info.width.max(0) as u32,
+        height: info.height.max(0) as u32,
+        fps: if info.fps_den > 0 { info.fps_num as f64 / info.fps_den as f64 } else { 0.0 },
+        duration_ms: info.duration_ms,
+        codec: unsafe { CStr::from_ptr(info.codec.as_ptr()) }.to_string_lossy().into_owned(),
+        pixel_format: unsafe { CStr::from_ptr(info.pixel_format.as_ptr()) }.to_string_lossy().into_owned(),
+        rotation: info.rotation.max(0) as u32,
+    })
+}
+
+/// Converts `input` into `output`: MPEG-2 in a transport stream, 25 pictures a second, at most
+/// full HD. Runs on the calling thread until it is done. `tick` gets the share that is done (0 to
+/// 1) after every picture; it may wait, and it ends the conversion by returning false.
+/// Ok(true): done. Ok(false): ended by the tick. The caller removes an unfinished output.
+pub fn convert(input: &str, output: &str, tick: &mut dyn FnMut(f64) -> bool) -> Result<bool, String> {
+    unsafe extern "C" fn call(user: *mut c_void, share: f64) -> c_int {
+        let tick = &mut *(user as *mut &mut dyn FnMut(f64) -> bool);
+        !tick(share) as c_int
+    }
+    let bad = |_| "The file name holds a zero byte".to_string();
+    let (c_in, c_out) = (CString::new(input).map_err(bad)?, CString::new(output).map_err(bad)?);
+    let mut err = [0 as c_char; 256];
+    let mut tick = tick;
+    let user = &mut tick as *mut &mut dyn FnMut(f64) -> bool as *mut c_void;
+    match unsafe { conv_run(c_in.as_ptr(), c_out.as_ptr(), call, user, err.as_mut_ptr(), err.len() as c_int) } {
+        0 => Ok(true),
+        1 => Ok(false),
+        _ => Err(unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy().into_owned()),
+    }
+}
+
 /// Decoded pictures waiting for the render thread.
 const QUEUE: usize = 4;
 

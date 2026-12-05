@@ -173,6 +173,7 @@ fn write(stream: &mut TcpStream, r: &Response) -> std::io::Result<()> {
         405 => "Method Not Allowed",
         409 => "Conflict",
         413 => "Content Too Large",
+        507 => "Insufficient Storage",
         _ => "Error",
     };
     // no-store by default: after an update of the app the browser must not show the old page.

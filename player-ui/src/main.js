@@ -8,7 +8,7 @@ const API = '../api/'
 const $ = (id) => document.getElementById(id)
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const fmt = (v, digits = 1) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '–')
-const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB'
+const mb = (bytes) => (bytes >= 1073741824 ? (bytes / 1073741824).toFixed(1) + ' GB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB')
 
 const SETTINGS = [
   { id: 'loop', title: 'At the end', options: [['0', 'Stop, picture back'], ['1', 'Start again']] },
@@ -26,13 +26,14 @@ const keep = {
 const settings = Object.fromEntries(SETTINGS.map((s) => [s.id, s.options.some(([v]) => v === keep.get(s.id, '')) ? keep.get(s.id) : s.options[0][0]]))
 
 let info = null // the app
-let media = { clips: [], used: 0, limit: 0 }
+let media = { clips: [], used: 0, stores: [] }
 let presets = []
 let session = null // what plays, as the app reports it
 let chosen = keep.get('clip', '')
 let busy = false // a play or stop request is on its way
 let told = 0 // the session whose error was shown
-const uploads = new Map() // name -> share sent, 0 to 1
+const uploads = new Map() // name -> { share: 0 to 1, what: 'Converting' or 'Uploading' }
+let target = keep.get('store', '') // the storage uploads go to: 'sd' or 'flash'; '' is the first that can be used
 
 // A changing query: AXIS OS blocks a client that repeats one URL too often.
 const stamp = (url) => url + (url.includes('?') ? '&' : '?') + 'n=' + Date.now()
@@ -162,27 +163,64 @@ $('place').onkeydown = (event) => {
 // ---- Clips ----
 
 function about(c) {
-  if (uploads.has(c.name)) return 'Uploading, ' + Math.round(uploads.get(c.name) * 100) + ' %'
+  if (uploads.has(c.name)) return progress(uploads.get(c.name))
+  if (c.state === 'converting') return `The camera converts it, ${Math.round((c.progress || 0) * 100)} %`
+  if (c.state === 'waiting') return 'Waiting to be converted by the camera'
+  if (c.notConverted) return c.notConverted
   if (c.problem) return c.problem
   if (c.advice) return c.advice
   if (!c.video) return mb(c.size)
   const v = c.video
-  return `${v.width} × ${v.height}, ${fmt(v.fps, v.fps % 1 ? 2 : 0)} fps, ${fmt(v.seconds)} s, ${v.codec === 'mpeg2video' ? 'MPEG-2' : v.codec === 'h264' ? 'H.264' : v.codec}, ${mb(c.size)}`
+  return `${v.width} × ${v.height}, ${fmt(v.fps, v.fps % 1 ? 2 : 0)} fps, ${fmt(v.seconds)} s, ${v.codec === 'mpeg2video' ? 'MPEG-2' : v.codec === 'h264' ? 'H.264' : v.codec}, ${mb(c.size)}${storeName(c.store)}`
+}
+const progress = (u) => `${u.what}, ${Math.round(u.share * 100)} %`
+// Only said when there is a choice: with no SD card every clip is in the camera.
+const storeName = (id) => (media.stores.filter((s) => s.available).length > 1 ? ', ' + (media.stores.find((s) => s.id === id)?.name || id) : '')
+// The storage uploads go to: the chosen one if it can be used, else the first that can (the SD card comes first).
+const store = () => media.stores.find((s) => s.id === target && s.available) || media.stores.find((s) => s.available)
+function drawStores() {
+  const to = store()
+  $('stores').innerHTML = media.stores.map((s) => {
+    const sub = !s.available ? s.note || 'Not available'
+      : s.id === 'flash' ? `${mb(s.free)} free of the ${mb(s.total)} clips may take here`
+      : `${mb(s.free)} free of ${mb(s.total)}` + (s.used ? `, clips take ${mb(s.used)}` : '')
+    const fill = s.available && s.total ? Math.max(0, Math.min(1, 1 - s.free / s.total)) : 0
+    return `<div class="row clip store${s.available ? '' : ' off'}" role="radio" tabindex="${s.available ? 0 : -1}" aria-checked="${s === to}" aria-disabled="${!s.available}" data-store="${s.id}">` +
+      `<span class="grow"><span class="title">${esc(s.name === 'Camera' ? 'Camera (built-in memory)' : s.name)}</span><span class="sub">${esc(sub)}</span></span>` +
+      (s.available ? `<span class="bar fill" style="width:${fill * 100}%"></span>` : '') + '</div>'
+  }).join('')
+}
+$('stores').onclick = (event) => {
+  const row = event.target.closest('[data-store]')
+  if (!row || row.getAttribute('aria-disabled') === 'true') return
+  target = row.dataset.store
+  keep.set('store', target)
+  drawStores()
+}
+$('stores').onkeydown = (event) => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-store]')) { event.preventDefault(); event.target.click() }
 }
 function drawClips() {
   const rows = media.clips.map((c) =>
-    `<div class="row clip${c.problem || c.advice ? ' bad' : ''}" role="radio" tabindex="0" aria-checked="${c.name === chosen}" data-clip="${esc(c.name)}">` +
+    `<div class="row clip${c.problem || c.advice || c.notConverted ? ' bad' : ''}" role="radio" tabindex="0" aria-checked="${c.name === chosen}" data-clip="${esc(c.name)}">` +
     `<span class="grow"><span class="title">${esc(c.name)}</span><span class="sub">${esc(about(c))}</span></span>` +
     `<button class="pill tiny" data-delete="${esc(c.name)}" aria-label="Delete ${esc(c.name)}">Delete</button>` +
-    (uploads.has(c.name) ? `<span class="bar" style="width:${uploads.get(c.name) * 100}%"></span>` : '') + '</div>')
-  for (const [name, share] of uploads) {
-    if (!media.clips.some((c) => c.name === name)) rows.push(`<div class="row"><span class="grow"><span class="title">${esc(name)}</span><span class="sub">Uploading, ${Math.round(share * 100)} %</span></span><span class="bar" style="width:${share * 100}%"></span></div>`)
+    (uploads.has(c.name) ? `<span class="bar" style="width:${uploads.get(c.name).share * 100}%"></span>` : c.state === 'converting' ? `<span class="bar" style="width:${(c.progress || 0) * 100}%"></span>` : '') + '</div>')
+  for (const [name, u] of uploads) {
+    if (!media.clips.some((c) => c.name === name)) rows.push(`<div class="row"><span class="grow"><span class="title">${esc(name)}</span><span class="sub">${esc(progress(u))}</span></span><span class="bar" style="width:${u.share * 100}%"></span></div>`)
   }
-  $('clips').innerHTML = rows.join('') || '<p class="empty">No clip yet. Upload an MPEG-2 or H.264 file of at most 1920 × 1080.</p>'
-  $('storage').textContent = media.limit ? `${mb(media.used)} of ${mb(media.limit)}` : ''
+  $('clips').innerHTML = rows.join('') || '<p class="empty">No clip yet. Upload any video: the camera converts it to the format it plays best.</p>'
+  $('uploadBtn').disabled = uploads.size > 0
+  drawStores()
 }
+// A clip the camera has not finished converting cannot be played yet.
+const pending = (c) => !!c && (c.state === 'waiting' || c.state === 'converting')
+let mediaTimer = 0
 async function loadMedia() {
   media = await call('media')
+  // While the camera converts, the list is read again to show how far it is.
+  clearTimeout(mediaTimer)
+  if (media.clips.some(pending)) mediaTimer = setTimeout(() => loadMedia().catch(() => undefined), 2000)
   if (!clip() && media.clips.length) chosen = (media.clips.find((c) => !c.problem) || media.clips[0]).name
   drawClips(); drawRun(); drawPlace()
 }
@@ -204,29 +242,71 @@ $('clips').onkeydown = (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-clip]')) { event.preventDefault(); event.target.click() }
 }
 $('uploadBtn').onclick = () => $('file').click()
+
+// ---- Upload ----
+
+// Sends a file to the camera piece by piece as its bytes arrive.
+function sender(name, to, size) {
+  const piece = Math.min(info?.pieceLimit || 4194304, 4194304)
+  let held = new Blob([])
+  let offset = 0
+  async function flush(all) {
+    while (held.size >= piece || (all && (held.size > 0 || offset === 0))) {
+      const part = held.slice(0, piece)
+      held = held.slice(piece)
+      await call(`media/${encodeURIComponent(name)}?offset=${offset}` + (offset === 0 ? `&store=${to.id}&size=${Math.round(size)}` : ''), 'PUT', part)
+      offset += part.size
+    }
+  }
+  return {
+    add(parts) { held = new Blob([held, ...parts]); return flush(false) },
+    end: () => flush(true),
+    get sent() { return offset },
+  }
+}
+function fits(size, name, to) {
+  // A clip of the same name in the same storage is replaced and gives its room back.
+  const old = media.clips.find((c) => c.name === name && c.store === to.id)?.size || 0
+  if (size <= to.free + old) return
+  throw new Error(`it needs ${mb(size)}, but only ${mb(to.free + old)} are free in "${to.name}". Delete a clip` + (media.stores.filter((s) => s.available).length > 1 ? ' or choose the other storage.' : '.'))
+}
+async function sendAsItIs(file, name, to, onShare) {
+  fits(file.size, name, to)
+  const out = sender(name, to, file.size)
+  const step = 4194304
+  try {
+    for (let offset = 0; offset < file.size; offset += step) {
+      await out.add([file.slice(offset, offset + step)])
+      onShare(Math.min(1, (offset + step) / file.size))
+    }
+    await out.end()
+  } catch (e) {
+    if (out.sent > 0) await call('media/' + encodeURIComponent(name), 'DELETE').catch(() => undefined)
+    throw e
+  }
+}
 $('file').onchange = async () => {
   const file = $('file').files[0]
   $('file').value = ''
-  if (!file) return
+  if (!file || uploads.size) return
   const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-100).replace(/^\.+/, '') || 'clip'
-  const piece = Math.min(info?.pieceLimit || 4194304, 4194304)
-  uploads.set(name, 0)
-  drawClips()
+  const to = store()
+  const state = { share: 0, what: 'Uploading' }
   try {
-    for (let offset = 0; offset < file.size || offset === 0; offset += piece) {
-      await call(`media/${encodeURIComponent(name)}?offset=${offset}`, 'PUT', file.slice(offset, offset + piece))
-      uploads.set(name, Math.min(1, (offset + piece) / Math.max(1, file.size)))
-      drawClips()
-      if (file.size === 0) break
-    }
+    await loadMedia()
+    if (!to) throw new Error('there is no storage to keep it in')
+    uploads.set(name, state)
+    drawClips()
+    await sendAsItIs(file, name, to, (share) => { state.share = share; drawClips() })
     chosen = name
     keep.set('clip', chosen)
     say('Uploaded ' + name)
   } catch (e) {
-    say('Upload of ' + name + ': ' + e.message, true)
+    say('Upload of ' + file.name + ': ' + e.message, true)
   }
   uploads.delete(name)
   await loadMedia().catch(() => undefined)
+  drawClips()
 }
 
 // ---- Settings ----
@@ -258,7 +338,7 @@ function drawRun() {
   button.classList.toggle('danger', on)
   button.classList.toggle('primary', !on)
   const c = clip()
-  button.disabled = busy || (!on && (!c || !!c.problem || uploads.has(chosen) || !info?.overlay))
+  button.disabled = busy || (!on && (!c || !!c.problem || pending(c) || uploads.has(chosen) || !info?.overlay))
   const badge = $('runBadge')
   badge.classList.toggle('on', on)
   badge.textContent = on ? session.play.file : session?.phase === 'error' ? 'Error' : 'Idle'

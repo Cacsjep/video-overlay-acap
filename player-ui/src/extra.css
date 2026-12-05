@@ -25,3 +25,9 @@
 .place.full .corner.tl { left: 2px; top: 2px; } .place.full .corner.tr { right: 2px; top: 2px; }
 .place.full .corner.bl { left: 2px; bottom: 2px; } .place.full .corner.br { right: 2px; bottom: 2px; }
 .note.bad { color: var(--red); }
+
+/* The storages: a strip each, the chosen one outlined like a clip, with how full it is along its foot. */
+.row.store.off { cursor: default; opacity: 0.55; }
+.row.store.off:hover { background: var(--strip); }
+.bar.fill { background: var(--sec); opacity: 0.6; }
+.row.store[aria-checked='true'] .bar.fill { background: var(--accent); opacity: 1; }

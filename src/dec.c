@@ -229,9 +229,9 @@ void dec_frame_free(void *ref) {
     av_frame_free(&frame);
 }
 
-// FFmpeg 7.1 built with only the MPEG-2 and H.264 decoders still refers to this function of the AV1
-// film grain code from its H.264 SEI code, without building the file that holds it. H.264 never
-// carries that data, so there is nothing to release.
-void ff_aom_uninit_film_grain_params(void *params) {
+// FFmpeg 7.1 built without the AV1 decoder can still refer to this function of the AV1 film grain
+// code from its H.264 SEI code, without building the file that holds it. Weak: a build of FFmpeg
+// that has the real one uses that.
+__attribute__((weak)) void ff_aom_uninit_film_grain_params(void *params) {
     (void)params;
 }

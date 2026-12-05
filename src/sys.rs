@@ -114,3 +114,36 @@ pub fn read_temperature(file: &str) -> Option<f64> {
 pub fn temperature(sources: &[(String, String)]) -> Option<f64> {
     sources.iter().filter_map(|(_, file)| read_temperature(file)).reduce(f64::max)
 }
+
+/// The space of the file system a folder is on: (bytes a program may still write, bytes in all).
+pub fn space(folder: &std::path::Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    // struct statvfs of bits/statvfs.h on a 64-bit Linux, where every field up to f_namemax is
+    // 64 bits wide. The space after it is larger than the C structure's rest, to be safe.
+    #[repr(C)]
+    struct StatVfs {
+        f_bsize: u64,
+        f_frsize: u64,
+        f_blocks: u64,
+        f_bfree: u64,
+        f_bavail: u64,
+        f_files: u64,
+        f_ffree: u64,
+        f_favail: u64,
+        f_fsid: u64,
+        f_flag: u64,
+        f_namemax: u64,
+        rest: [u64; 8],
+    }
+    extern "C" {
+        // sys/statvfs.h, part of libc.
+        fn statvfs(file: *const std::ffi::c_char, buf: *mut StatVfs) -> std::ffi::c_int;
+    }
+    let path = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    let mut s = std::mem::MaybeUninit::<StatVfs>::zeroed();
+    if unsafe { statvfs(path.as_ptr(), s.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let s = unsafe { s.assume_init() };
+    Some((s.f_bavail.saturating_mul(s.f_frsize), s.f_blocks.saturating_mul(s.f_frsize)))
+}

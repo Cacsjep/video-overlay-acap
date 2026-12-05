@@ -4,7 +4,8 @@
     "linux": {
       "user": {
         "groups": [
-          "gpu"
+          "gpu",
+          "storage"
         ]
       }
     },
@@ -18,7 +19,7 @@
       "appName": "videooverlay",
       "vendor": "contact@acs-dev.org",
       "vendorId": "926cbaa903",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "runMode": "respawn",
       "compatibleOsVersions": [
         {

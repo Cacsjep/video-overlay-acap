@@ -85,7 +85,7 @@ struct ConvInfo {
 
 extern "C" {
     fn conv_probe(path: *const c_char, info: *mut ConvInfo, err: *mut c_char, err_size: c_int) -> c_int;
-    fn conv_run(input: *const c_char, output: *const c_char, tick: unsafe extern "C" fn(*mut c_void, f64) -> c_int, user: *mut c_void, err: *mut c_char, err_size: c_int) -> c_int;
+    fn conv_run(input: *const c_char, output: *const c_char, threads: c_int, tick: unsafe extern "C" fn(*mut c_void, f64) -> c_int, user: *mut c_void, err: *mut c_char, err_size: c_int) -> c_int;
 }
 
 /// What an uploaded file holds, as far as it matters for converting it (see conv.c).
@@ -136,10 +136,11 @@ pub fn source(path: &str) -> Result<Source, String> {
 }
 
 /// Converts `input` into `output`: MPEG-2 in a transport stream, 25 pictures a second, at most
-/// full HD. Runs on the calling thread until it is done. `tick` gets the share that is done (0 to
+/// full HD. Runs on the calling thread until it is done, with `threads` threads each inside the
+/// decoder and the encoder. `tick` gets the share that is done (0 to
 /// 1) after every picture; it may wait, and it ends the conversion by returning false.
 /// Ok(true): done. Ok(false): ended by the tick. The caller removes an unfinished output.
-pub fn convert(input: &str, output: &str, tick: &mut dyn FnMut(f64) -> bool) -> Result<bool, String> {
+pub fn convert(input: &str, output: &str, threads: u32, tick: &mut dyn FnMut(f64) -> bool) -> Result<bool, String> {
     unsafe extern "C" fn call(user: *mut c_void, share: f64) -> c_int {
         let tick = &mut *(user as *mut &mut dyn FnMut(f64) -> bool);
         !tick(share) as c_int
@@ -149,7 +150,7 @@ pub fn convert(input: &str, output: &str, tick: &mut dyn FnMut(f64) -> bool) -> 
     let mut err = [0 as c_char; 256];
     let mut tick = tick;
     let user = &mut tick as *mut &mut dyn FnMut(f64) -> bool as *mut c_void;
-    match unsafe { conv_run(c_in.as_ptr(), c_out.as_ptr(), call, user, err.as_mut_ptr(), err.len() as c_int) } {
+    match unsafe { conv_run(c_in.as_ptr(), c_out.as_ptr(), threads as c_int, call, user, err.as_mut_ptr(), err.len() as c_int) } {
         0 => Ok(true),
         1 => Ok(false),
         _ => Err(unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy().into_owned()),

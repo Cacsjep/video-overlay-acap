@@ -53,8 +53,9 @@ videos from a phone held upright are turned). A file that already is like that i
 - The clip keeps its name, so presets and scripts that name it go on working.
 - The list (`api/media`, and the page) shows `waiting`, `converting` with the progress, `ready`,
   or `failed` with the reason. A clip plays once it is ready.
-- Converting takes one core at low priority and goes on, slower, while another clip plays. On an
-  ARTPEC-8 camera a 1280 x 720 video takes about twice its length, a 1920 x 1080 one about seven times.
+- Converting takes up to 60 % of the camera's CPU while nothing plays. On an ARTPEC-8 camera a
+  1280 x 720 H.264 video then takes about 1.3 times its length, a 1920 x 1080 one about 3.4 times.
+  While a clip plays, the converter works in short steps with long pauses and is much slower.
 - No sound is kept.
 
 To convert on a PC instead (it is much faster), `scripts/convert.sh` makes the same kind of file
@@ -92,7 +93,7 @@ a matching HTTP status. Requests that change something are POST, PUT or DELETE.
 
 | Request | What it does |
 | --- | --- |
-| `GET api/info` | The app, its version, the camera's resolution, the limits |
+| `GET api/info` | The app, its version, the camera's resolution, the limits, and what the last conversion took |
 | `GET api/storage` | The SD card and the camera's own memory: available or why not, bytes free, used by clips, in all |
 | `GET api/media` | The clips: name, size, storage, `state` of the conversion, what the video holds, `problem` or `advice` if any; and the storages |
 | `PUT api/media/<name>?offset=<n>` | One piece of a file, 4 MB at most. Offset 0 starts the file, every further piece continues where it ends. With offset 0 also `store=sd` or `flash` (default: the SD card if it can be used) and `size=<bytes of the whole file>` |

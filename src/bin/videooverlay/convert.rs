@@ -3,9 +3,10 @@
 //! MPEG-2 in a transport stream (overlaycore::video::convert). The clip keeps its name, so a preset
 //! or a script that names it goes on working.
 //!
-//! One thread at low priority does it, one clip at a time: a quarter of the camera's CPU at most.
-//! While a clip plays it works in short steps with pauses, so both together stay inside the
-//! app's share of the CPU.
+//! One clip at a time, at low priority, on THREADS threads each in the decoder and the encoder:
+//! the owner allows the converter up to 70 % of the camera's CPU while nothing plays. While a clip
+//! plays it works in short steps with long pauses, so both together stay inside the 30 % the app
+//! may take then.
 
 use crate::{megabytes, Clip};
 use overlaycore::{sys, video};
@@ -18,6 +19,9 @@ use std::time::{Duration, Instant};
 const QUIET: Duration = Duration::from_secs(5);
 /// Left free in a storage beside the converted file.
 const RESERVE: u64 = 32 * 1024 * 1024;
+
+/// Threads inside the decoder and inside the encoder. Measured on ARTPEC-8 (four cores): see the README.
+const THREADS: u32 = 3;
 
 type Key = (String, u64, u64);
 
@@ -40,6 +44,21 @@ struct State {
     /// The clip being converted and the share that is done.
     job: Option<(String, f64)>,
     cancel: bool,
+    /// The last conversion that was done, as JSON: for seeing what it cost.
+    last: Option<String>,
+}
+
+/// CPU time this process has used, in seconds (utime + stime of /proc/self/stat, 100 ticks a second).
+fn cpu_seconds() -> f64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let fields: Vec<&str> = stat.rsplit(')').next().unwrap_or("").split_whitespace().collect();
+    let ticks = |i: usize| fields.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    (ticks(11) + ticks(12)) / 100.0
+}
+
+/// The last finished conversion as JSON, or "null".
+pub fn last() -> String {
+    STATE.lock().unwrap().last.clone().unwrap_or_else(|| "null".into())
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
@@ -169,6 +188,7 @@ fn work(clip: &Clip, playing: &dyn Fn() -> bool) -> Verdict {
     STATE.lock().unwrap().job = Some((clip.name.clone(), 0.0));
     eprintln!("convert: {} ({} {}x{}, {:.1} s) starts", clip.name, source.codec, source.width, source.height, source.duration_ms as f64 / 1000.0);
     let started = Instant::now();
+    let cpu = cpu_seconds();
     let mut last = Instant::now();
     let mut tick = |share: f64| {
         {
@@ -180,20 +200,28 @@ fn work(clip: &Clip, playing: &dyn Fn() -> bool) -> Verdict {
                 job.1 = share;
             }
         }
-        // Beside a clip that plays: three parts pause for one part work.
+        // Beside a clip that plays: long pauses between short pieces of work, which is done on
+        // several cores at once.
         if playing() {
-            std::thread::sleep((last.elapsed() * 3).min(Duration::from_millis(800)));
+            std::thread::sleep((last.elapsed() * 5).min(Duration::from_millis(1000)));
         }
         last = Instant::now();
         true
     };
-    let result = video::convert(&path, &output.to_string_lossy(), &mut tick);
+    let result = video::convert(&path, &output.to_string_lossy(), THREADS, &mut tick);
     // The file must still be the one that was converted: an upload may have replaced it.
     let same = std::fs::metadata(&clip.path).map(|m| m.len() == clip.size).unwrap_or(false) && !STATE.lock().unwrap().cancel;
     match result {
         Ok(true) if same => match std::fs::rename(&output, &clip.path) {
             Ok(()) => {
-                eprintln!("convert: {} done in {:.0} s", clip.name, started.elapsed().as_secs_f64());
+                let seconds = started.elapsed().as_secs_f64();
+                // Of all cores together. It holds what a clip that played meanwhile took, too.
+                let share = (cpu_seconds() - cpu) / seconds.max(0.1) / sys::cores().max(1) as f64 * 100.0;
+                eprintln!("convert: {} done in {seconds:.0} s, {share:.0} % of the CPU", clip.name);
+                STATE.lock().unwrap().last = Some(format!(
+                    "{{\"name\":{},\"videoSeconds\":{:.1},\"seconds\":{seconds:.1},\"cpu\":{share:.1}}}",
+                    overlaycore::json::string(&clip.name), source.duration_ms as f64 / 1000.0
+                ));
                 Verdict::Again
             }
             Err(e) => {

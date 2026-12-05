@@ -1,6 +1,7 @@
 // The converter: makes of any video file this build can decode the kind of file the camera plays
 // with the least CPU: MPEG-2 without B-frames in a transport stream, 25 pictures a second, at most
-// full HD. One thread; the caller decides how fast it may go (see the tick).
+// full HD. The caller says how many threads the decoder and the encoder may each use, and decides
+// how fast it may go (see the tick).
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/display.h>
@@ -197,7 +198,7 @@ static void conv_free(Conv *c) {
 
 // Converts `input` into `output`. Returns 0, 1 when the tick ended it, or -1 with the reason in
 // err. The caller removes an unfinished output.
-int conv_run(const char *input, const char *output, ConvTick tick, void *user, char *err, int size) {
+int conv_run(const char *input, const char *output, int threads, ConvTick tick, void *user, char *err, int size) {
     Conv c = {0};
     const AVCodec *codec = NULL;
     int result = -1, code;
@@ -215,7 +216,8 @@ int conv_run(const char *input, const char *output, ConvTick tick, void *user, c
         goto end;
     }
     c.dec->max_pixels = IN_PIXELS;
-    c.dec->thread_count = 1;
+    c.dec->thread_count = threads;
+    c.dec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     if ((code = avcodec_open2(c.dec, codec, NULL)) < 0) {
         fail(err, size, "Opening the decoder", code);
         goto end;
@@ -251,7 +253,7 @@ int conv_run(const char *input, const char *output, ConvTick tick, void *user, c
     c.enc->rc_buffer_size = 4000000;
     c.enc->gop_size = 12;
     c.enc->max_b_frames = 0;
-    c.enc->thread_count = 1;
+    c.enc->thread_count = threads;
     if ((code = avcodec_open2(c.enc, encoder, NULL)) < 0) {
         fail(err, size, "Opening the encoder", code);
         goto end;

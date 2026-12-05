@@ -202,9 +202,9 @@ impl App {
         }
         match (method, parts.as_slice()) {
             ("GET", ["api", "info"]) => ok(format!(
-                "{{\"app\":\"videooverlay\",\"version\":{},\"overlay\":{},\"overlayError\":{},\"cores\":{},\"pieceLimit\":{},\"picture\":{{\"width\":{},\"height\":{}}}}}",
+                "{{\"app\":\"videooverlay\",\"version\":{},\"overlay\":{},\"overlayError\":{},\"cores\":{},\"lastConversion\":{},\"pieceLimit\":{},\"picture\":{{\"width\":{},\"height\":{}}}}}",
                 json::string(env!("CARGO_PKG_VERSION")), self.player.overlay_error().is_none(),
-                self.player.overlay_error().map(json::string).unwrap_or_else(|| "null".into()), sys::cores(), http::MAX_BODY, self.player.picture().0, self.player.picture().1
+                self.player.overlay_error().map(json::string).unwrap_or_else(|| "null".into()), sys::cores(), convert::last(), http::MAX_BODY, self.player.picture().0, self.player.picture().1
             )),
             // What the camera's video system reports: for finding out why a clip is not where it should be.
             ("GET", ["api", "streams"]) => {

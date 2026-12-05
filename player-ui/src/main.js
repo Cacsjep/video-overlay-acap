@@ -351,19 +351,65 @@ async function send(file, to) {
 
 // ---- Settings ----
 
+const CHEVRON = '<svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>'
 function drawSettings() {
   $('settings').innerHTML = SETTINGS.map((s) =>
-    `<label class="row"><span class="grow"><span class="title">${esc(s.title)}</span></span>` +
-    `<select data-setting="${s.id}">` +
-    s.options.map(([value, text]) => `<option value="${value}"${settings[s.id] === value ? ' selected' : ''}>${esc(text)}</option>`).join('') + '</select></label>').join('')
+    `<div class="row"><span class="grow"><span class="title" id="label-${s.id}">${esc(s.title)}</span></span>` +
+    `<button type="button" class="pick" data-setting="${s.id}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="label-${s.id}">` +
+    `<span>${esc(s.options.find(([value]) => value === settings[s.id])[1])}</span>${CHEVRON}</button></div>`).join('')
 }
-$('settings').onchange = (event) => {
-  const select = event.target.closest('[data-setting]')
-  if (!select) return
-  settings[select.dataset.setting] = select.value
-  keep.set(select.dataset.setting, select.value)
-  drawSettings(); drawPlace()
+// The list of a setting: a small sheet under its button, in the page's own look (the browser's
+// list of a select cannot be styled).
+let menu = null
+function closeMenu(focus) {
+  if (!menu) return
+  menu.el.remove()
+  const button = $('settings').querySelector(`[data-setting="${menu.id}"]`)
+  if (button) { button.setAttribute('aria-expanded', 'false'); if (focus) button.focus() }
+  menu = null
 }
+function openMenu(button) {
+  const setting = SETTINGS.find((s) => s.id === button.dataset.setting)
+  const el = document.createElement('div')
+  el.className = 'menu'
+  el.setAttribute('role', 'listbox')
+  el.innerHTML = setting.options.map(([value, text]) => `<button type="button" role="option" aria-selected="${value === settings[setting.id]}" data-value="${esc(value)}">${esc(text)}</button>`).join('')
+  document.body.appendChild(el)
+  const box = button.getBoundingClientRect()
+  el.style.minWidth = box.width + 'px'
+  const below = window.innerHeight - box.bottom - 8
+  const up = el.offsetHeight > below && box.top > below
+  el.style.left = Math.max(8, Math.min(box.right - el.offsetWidth, window.innerWidth - el.offsetWidth - 8)) + 'px'
+  el.style.top = (up ? Math.max(8, box.top - el.offsetHeight - 4) : box.bottom + 4) + 'px'
+  button.setAttribute('aria-expanded', 'true')
+  menu = { el, id: setting.id }
+  ;(el.querySelector('[aria-selected=true]') || el.firstChild).focus()
+  el.onclick = (event) => {
+    const option = event.target.closest('[role=option]')
+    if (!option) return
+    settings[setting.id] = option.dataset.value
+    keep.set(setting.id, option.dataset.value)
+    closeMenu(false)
+    drawSettings(); drawPlace()
+    $('settings').querySelector(`[data-setting="${setting.id}"]`)?.focus()
+  }
+  el.onkeydown = (event) => {
+    const options = [...el.children]
+    const at = options.indexOf(document.activeElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); options[(at + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length].focus() }
+    else if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); closeMenu(true) }
+  }
+}
+$('settings').onclick = (event) => {
+  const button = event.target.closest('.pick')
+  if (!button) return
+  const same = menu && menu.id === button.dataset.setting
+  closeMenu(false)
+  if (!same) openMenu(button)
+}
+document.addEventListener('pointerdown', (event) => { if (menu && !menu.el.contains(event.target) && !event.target.closest?.('.pick')) closeMenu(false) }, true)
+window.addEventListener('resize', () => closeMenu(false))
+$('playPane').querySelector('.scroll').addEventListener('scroll', () => closeMenu(false))
 
 // ---- Play and stop ----
 

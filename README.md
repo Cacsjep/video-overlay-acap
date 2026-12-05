@@ -36,10 +36,11 @@ Version 0.7. Everything below was measured on one camera: an AXIS P3265-V (ARTPE
 
 ## Install
 
-1. Get `Video_Overlay_<version>_aarch64.eap` from the releases of this repository, or build it
+1. Get `signed_Video_Overlay_<version>_aarch64.eap` (or `Video_Overlay_<version>_aarch64.eap`) from the releases of this repository, or build it
    (see [Build](#build)).
-2. The package is not signed. On the camera, allow unsigned apps (Apps, the switch "Allow unsigned
-   apps"), then add the app and start it.
+2. On the camera, under Apps, add the app and start it. A release has a signed package
+   (`signed_Video_Overlay_...`) when one was made for it; the unsigned one, and every package you
+   build yourself, needs the switch "Allow unsigned apps" first.
 3. Open the app's page: `https://<camera>/local/videooverlay/ui/`
 
 The camera needs AXIS OS 12.11 or later and a 64-bit ARM chip (ARTPEC-8 or ARTPEC-9).
@@ -165,7 +166,7 @@ How the format and the drawing path were chosen is in [docs/poc-results.md](docs
 - Converting on the camera is slow (see Clips), and AV1 is not decoded.
 - A clip on the SD card stops with an error when the card is taken out while it plays.
 - Nothing plays by itself after a restart of the camera: a rule or a script has to start it.
-- The package is not signed.
+- A package you build yourself is not signed.
 
 ## Build
 

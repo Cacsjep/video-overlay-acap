@@ -14,7 +14,7 @@
 </head>
 <body>
 <div class="screen">
-  <aside class="pane side left" id="left" aria-label="Clips and storage">
+  <aside class="pane side split" id="left" aria-label="Clips and storage">
     <div class="surface" id="clipsPane"><div class="scroll"><main>
       <div class="caprow"><h2 class="cap">Clips</h2><button class="pill tiny" id="uploadBtn" data-tip="Any video file. After the upload the camera converts it to the format it plays best (MPEG-2, 25 pictures a second, full HD at most), which takes a while.">Upload</button></div>
       <div class="group" id="clips" role="radiogroup" aria-label="Clip"></div>
@@ -54,16 +54,16 @@
   </div>
 
 
-  <aside class="pane side" aria-label="Playback and presets">
-    <div class="surface"><div class="scroll"><main id="sideMain">
+  <aside class="pane side split" id="right" aria-label="Playback and API commands">
+    <div class="surface" id="playPane"><div class="scroll"><main>
       <h2 class="cap">Playback</h2>
       <div class="group" id="settings"></div>
-      <h2 class="cap">Presets</h2>
-      <div class="group">
-        <div class="row"><input type="text" id="presetName" maxlength="40" placeholder="Name, for example drive-forward" aria-label="Name of the preset"><button class="pill tiny" id="saveBtn">Save</button></div>
-      </div>
-      <div class="group" id="presets"></div>
-      <p class="note" id="triggerNote" hidden>To play a preset from an event rule of the camera (gate, licence plate, schedule), let the rule send an HTTP POST with an administrator's login to <code id="triggerUrl"></code></p>
+    </main></div></div>
+    <div class="resizer" id="resizerRight" role="separator" aria-orientation="horizontal" aria-label="Size of the playback options against the API commands" tabindex="0"></div>
+    <div class="surface" id="apiPane"><div class="scroll"><main>
+      <h2 class="cap">API commands</h2>
+      <p class="note">Everything on this page is one HTTP request. These are for the clip and the place set up here, with an administrator's login. An event rule of the camera plays a clip by sending the first address with POST.</p>
+      <div class="group" id="api"></div>
     </main></div></div>
   </aside>
 </div>

@@ -1,5 +1,5 @@
 // The page of Video Overlay: upload clips, choose where and how one plays inside the camera's
-// picture, play it, and save presets an event rule of the camera can trigger. Plain JavaScript,
+// picture, play it, and show the API request that does the same. Plain JavaScript,
 // no framework. The app's API is at ../api/.
 import './style.css'
 import './extra.css'
@@ -27,7 +27,6 @@ const settings = Object.fromEntries(SETTINGS.map((s) => [s.id, s.options.some(([
 
 let info = null // the app
 let media = { clips: [], used: 0, stores: [] }
-let presets = []
 let session = null // what plays, as the app reports it
 let chosen = keep.get('clip', '')
 let busy = false // a play or stop request is on its way
@@ -91,6 +90,7 @@ function drawPlace() {
   Object.assign(el.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.width * 100 + '%', height: r.height * 100 + '%' })
   $('fullBtn').setAttribute('aria-pressed', String(full))
   $('fullBtn').disabled = running()
+  drawApi()
 }
 function keepArea() {
   keep.set('full', full ? '1' : '0')
@@ -220,7 +220,6 @@ $('clips').onclick = async (event) => {
   if (del) {
     try { await call('media/' + encodeURIComponent(del.dataset.delete), 'DELETE'); say('Deleted ' + del.dataset.delete) } catch (e) { say(e.message, true) }
     await loadMedia().catch(() => undefined)
-    await loadPresets().catch(() => undefined)
     return
   }
   const row = event.target.closest('[data-clip]')
@@ -407,46 +406,44 @@ $('runBtn').onclick = async () => {
   drawRun(); drawPlace()
 }
 
-// ---- Presets ----
+// ---- API commands: what the page does, as requests to copy ----
 
-function describe(p) {
-  if (!p.play) return p.problem || 'Cannot be played'
-  const r = p.play
-  const where = r.width > 0.99 && r.height > 0.99 ? 'whole picture' : `${Math.round(r.width * 100)} % wide at ${Math.round(r.x * 100)}, ${Math.round(r.y * 100)} %`
-  return `${r.file}, ${where}, ${r.loop ? 'loops' : 'once'}${r.opacity < 1 ? ', ' + Math.round(r.opacity * 100) + ' %' : ''}`
+function commands() {
+  const base = new URL(API, location.href).href
+  const curl = (rest) => `curl --anyauth -u root:<password> -k ${rest}`
+  const name = chosen || 'clip.mp4'
+  const to = media.stores.find((s) => s.available)?.id || 'flash'
+  return [
+    ['Play this clip as set up here', curl(`-X POST "${base}play?${playQuery()}"`), !clip() && 'Choose a clip first'],
+    ['The same from an event rule of the camera (recipient address, method POST)', `http://127.0.0.1/local/videooverlay/api/play?${playQuery()}`, !clip() && 'Choose a clip first'],
+    ['Stop', curl(`-X POST "${base}stop"`)],
+    ['What plays now', curl(`"${base}status"`)],
+    ['Clips, their conversion, and the storages', curl(`"${base}media"`)],
+    ['Upload a file of up to 4 MB (larger ones in pieces, see the README)', curl(`-X PUT --data-binary @${name} "${base}media/${encodeURIComponent(name)}?offset=0&store=${to}"`)],
+    ['Delete this clip', curl(`-X DELETE "${base}media/${encodeURIComponent(name)}"`), !clip() && 'Choose a clip first'],
+  ]
 }
-function drawPresets() {
-  $('presets').innerHTML = presets.map((p) =>
-    `<div class="row${p.play ? '' : ' clip bad'}"><span class="grow"><span class="title">${esc(p.name)}</span><span class="sub">${esc(describe(p))}</span></span>` +
-    `<button class="pill tiny go" data-trigger="${esc(p.name)}"${p.play ? '' : ' disabled'}>Play</button>` +
-    `<button class="pill tiny" data-forget="${esc(p.name)}" aria-label="Delete preset ${esc(p.name)}">Delete</button></div>`).join('') ||
-    '<p class="empty">No preset yet. Set up a clip above, name it and save.</p>'
-  const first = presets.find((p) => p.play)
-  $('triggerNote').hidden = !first
-  if (first) $('triggerUrl').textContent = `${location.origin}/local/videooverlay/api/trigger/${first.name}`
+let apiText = ''
+function drawApi() {
+  const html = commands().map(([title, text, off], i) =>
+    `<div class="row api${off ? ' off' : ''}"><span class="grow"><span class="sub">${esc(title)}</span><code>${esc(off || text)}</code></span>` +
+    `<button class="pill tiny" data-copy="${i}"${off ? ' disabled' : ''}>Copy</button></div>`).join('')
+  // Not written again while it stays the same: a selection in it would be lost.
+  if (html !== apiText) { apiText = html; $('api').innerHTML = html }
 }
-async function loadPresets() {
-  presets = await call('presets')
-  drawPresets()
-}
-$('presets').onclick = async (event) => {
-  const trigger = event.target.closest('[data-trigger]')
-  const forget = event.target.closest('[data-forget]')
+$('api').onclick = async (event) => {
+  const button = event.target.closest('[data-copy]')
+  if (!button) return
+  const text = commands()[Number(button.dataset.copy)][1]
   try {
-    if (trigger) { session = (await call('trigger/' + encodeURIComponent(trigger.dataset.trigger), 'POST')).session; say(''); drawRun(); drawPlace() }
-    if (forget) { await call('presets/' + encodeURIComponent(forget.dataset.forget), 'DELETE'); await loadPresets() }
-  } catch (e) { say(e.message, true) }
-}
-$('saveBtn').onclick = async () => {
-  const name = $('presetName').value.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^\.+/, '')
-  if (!name) { say('Give the preset a name first', true); $('presetName').focus(); return }
-  if (!clip()) { say('Choose a clip first', true); return }
-  try {
-    await call(`presets/${encodeURIComponent(name)}?${playQuery()}`, 'PUT')
-    $('presetName').value = ''
-    say('Saved the preset ' + name)
-    await loadPresets()
-  } catch (e) { say(e.message, true) }
+    await navigator.clipboard.writeText(text)
+    button.textContent = 'Copied'
+  } catch (e) {
+    // No clipboard for this page: the text is selected instead.
+    getSelection().selectAllChildren(button.closest('.row').querySelector('code'))
+    button.textContent = 'Selected'
+  }
+  setTimeout(() => { button.textContent = 'Copy' }, 1500)
 }
 
 // ---- The live stream of the app: twice a second what is playing ----
@@ -536,35 +533,36 @@ $('themeBtn').onclick = () => {
 }
 
 
-// ---- The left side: clips over storage, with a bar between them to size the two ----
+// ---- Both sides are two panes with a bar between them to size the two ----
 
-{
-  let share = Number(keep.get('split', '0.5'))
+function split(side, upper, lower, bar, name) {
+  let share = Number(keep.get(name, '0.5'))
   const apply = () => {
     share = Math.max(0.2, Math.min(0.8, Number.isFinite(share) ? share : 0.5))
-    $('clipsPane').style.flex = `${share} 1 0`
-    $('storagePane').style.flex = `${1 - share} 1 0`
-    $('resizer').setAttribute('aria-valuenow', String(Math.round(share * 100)))
+    upper.style.flex = `${share} 1 0`
+    lower.style.flex = `${1 - share} 1 0`
+    bar.setAttribute('aria-valuenow', String(Math.round(share * 100)))
   }
-  const bar = $('resizer')
   bar.onpointerdown = (event) => {
     event.preventDefault()
     try { bar.setPointerCapture(event.pointerId) } catch (e) { /* drags while the pointer is over the bar */ }
-    const box = $('left').getBoundingClientRect()
+    const box = side.getBoundingClientRect()
     bar.onpointermove = (move) => { share = (move.clientY - box.top) / box.height; apply() }
-    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; keep.set('split', String(share)) }
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; keep.set(name, String(share)) }
   }
-  bar.ondblclick = () => { share = 0.5; apply(); keep.set('split', '0.5') }
+  bar.ondblclick = () => { share = 0.5; apply(); keep.set(name, '0.5') }
   bar.onkeydown = (event) => {
     const step = { ArrowUp: -0.05, ArrowDown: 0.05 }[event.key]
     if (!step) return
     event.preventDefault()
     share += step
     apply()
-    keep.set('split', String(share))
+    keep.set(name, String(share))
   }
   apply()
 }
+split($('left'), $('clipsPane'), $('storagePane'), $('resizer'), 'split')
+split($('right'), $('playPane'), $('apiPane'), $('resizerRight'), 'splitRight')
 
 // ---- Start ----
 
@@ -572,7 +570,7 @@ fitFrame()
 drawSettings()
 drawRun()
 drawClips()
-drawPresets()
+drawApi()
 call('info').then((answer) => {
   info = answer
   if (info.picture?.width > 0 && info.picture?.height > 0) picture = info.picture
@@ -583,5 +581,4 @@ call('info').then((answer) => {
   drawRun()
 }).catch((e) => say(e.message, true))
 loadMedia().catch((e) => say(e.message, true))
-loadPresets().catch(() => undefined)
 listen()

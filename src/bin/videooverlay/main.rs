@@ -18,10 +18,8 @@
 //!   POST   api/stop                    ends playback, the camera's own picture is back
 //!   GET    api/status                  what is playing
 //!   GET    api/events                  the same as a live stream (Server-Sent Events)
-//!   GET    api/presets                 saved ways to play a clip
-//!   PUT    api/presets/<name>?file=..  saves one (same values as api/play)
-//!   DELETE api/presets/<name>
-//!   POST   api/trigger/<name>          plays a preset: the address an event rule of the camera calls
+//!
+//! An event rule of the camera plays a clip by sending the POST of api/play itself.
 //!   GET    ui/...                      the page
 
 mod convert;
@@ -39,7 +37,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const MOUNT: &str = "/local/videooverlay/";
-const PRESETS: &str = "localdata/presets.txt";
 /// All clips in the camera's own storage together: its flash is small and wears out.
 const FLASH_LIMIT: u64 = 200 * 1024 * 1024;
 /// Left free for the camera itself in its own storage, and for other writers on the SD card.
@@ -120,8 +117,6 @@ struct App {
     player: Player,
     /// What each file holds, by (name, size, time changed): reading it opens a decoder.
     probed: Mutex<HashMap<(String, u64, u64), String>>,
-    /// One writer at a time for the presets file.
-    presets: Mutex<()>,
     /// One piece of an upload at a time: checking where a file ends and adding to it belong together.
     upload: Mutex<()>,
 }
@@ -130,8 +125,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let addr = value("--addr").unwrap_or_else(|| "127.0.0.1:2724".into());
+    // Presets were dropped in 0.7: api/play does what they did.
+    let _ = std::fs::remove_file("localdata/presets.txt");
     card::start();
-    let app = Arc::new(App { player: Player::new(), probed: Mutex::new(HashMap::new()), presets: Mutex::new(()), upload: Mutex::new(()) });
+    let app = Arc::new(App { player: Player::new(), probed: Mutex::new(HashMap::new()), upload: Mutex::new(()) });
     let watched = app.clone();
     convert::start(move || watched.player.session().is_some_and(|s| s.running()));
     eprintln!("videooverlay {} listening on {addr}", env!("CARGO_PKG_VERSION"));
@@ -178,15 +175,6 @@ fn parse_play(query: &str) -> Result<Play, String> {
         return Err("The rectangle must stay inside the picture".into());
     }
     Ok(play)
-}
-
-/// The query text a preset is stored as: only the values api/play knows, in a fixed order.
-fn play_query(play: &Play) -> String {
-    format!(
-        "file={}&loop={}&x={}&y={}&width={}&height={}&opacity={}",
-        play.file, play.looped as u8, json::number(play.x, 4), json::number(play.y, 4), json::number(play.width, 4), json::number(play.height, 4),
-        json::number(play.opacity as f64, 2)
-    )
 }
 
 impl App {
@@ -304,39 +292,6 @@ impl App {
                 let app = self.clone();
                 Answer::Stream(Box::new(move |stream| app.events(stream)))
             }
-            ("GET", ["api", "presets"]) => ok(self.presets_json()),
-            ("PUT", ["api", "presets", name]) if assets::plain_name(name) => match parse_play(request.query()) {
-                Ok(play) => {
-                    let _guard = self.presets.lock().unwrap();
-                    let mut list = presets();
-                    list.retain(|(n, _)| n != name);
-                    if list.len() >= 50 {
-                        return error(409, "There are 50 presets already. Delete one first.");
-                    }
-                    list.push((name.to_string(), play_query(&play)));
-                    match save_presets(&list) {
-                        Ok(()) => ok("{\"ok\":true}".into()),
-                        Err(e) => error(500, &format!("Saving the preset: {e}")),
-                    }
-                }
-                Err(e) => error(400, &e),
-            },
-            ("DELETE", ["api", "presets", name]) if assets::plain_name(name) => {
-                let _guard = self.presets.lock().unwrap();
-                let mut list = presets();
-                list.retain(|(n, _)| n != name);
-                match save_presets(&list) {
-                    Ok(()) => ok("{\"ok\":true}".into()),
-                    Err(e) => error(500, &format!("Saving the presets: {e}")),
-                }
-            }
-            ("POST", ["api", "trigger", name]) => match presets().into_iter().find(|(n, _)| n == name) {
-                Some((_, query)) => match parse_play(&query) {
-                    Ok(play) => self.start(play),
-                    Err(e) => error(409, &format!("The preset cannot be played: {e}")),
-                },
-                None => error(404, "There is no preset of this name"),
-            },
             ("GET", ["ui", rest @ ..]) => Answer::Full(assets::file(assets::PLAYER, &rest.join("/"))),
             ("GET", [""]) => Answer::Full(assets::file(assets::PLAYER, "")),
             _ => error(404, "Not found"),
@@ -406,20 +361,6 @@ impl App {
         )
     }
 
-    fn presets_json(&self) -> String {
-        let entries: Vec<String> = presets()
-            .iter()
-            .map(|(name, query)| {
-                let play = match parse_play(query) {
-                    Ok(play) => format!("\"play\":{},\"problem\":null", play.to_json()),
-                    Err(e) => format!("\"play\":null,\"problem\":{}", json::string(&e)),
-                };
-                format!("{{\"name\":{},{play}}}", json::string(name))
-            })
-            .collect();
-        format!("[{}]", entries.join(","))
-    }
-
     /// The status twice a second, as long as the reader takes it.
     fn events(&self, stream: &mut std::net::TcpStream) {
         loop {
@@ -448,20 +389,4 @@ fn list(folder: &Path) -> Vec<(String, u64, u64)> {
         .unwrap_or_default();
     list.sort();
     list
-}
-
-/// The presets: (name, query text), one per line as "name<tab>query".
-fn presets() -> Vec<(String, String)> {
-    std::fs::read_to_string(PRESETS).unwrap_or_default().lines().filter_map(|line| line.split_once('\t')).map(|(name, query)| (name.to_string(), query.to_string())).collect()
-}
-
-fn save_presets(list: &[(String, String)]) -> std::io::Result<()> {
-    let text: String = list.iter().map(|(name, query)| format!("{name}\t{query}\n")).collect();
-    // Written beside and moved over: a power cut leaves the old file or the new one.
-    let _ = std::fs::create_dir_all("localdata");
-    let temporary = format!("{PRESETS}.new");
-    let mut file = std::fs::File::create(&temporary)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&temporary, PRESETS)
 }

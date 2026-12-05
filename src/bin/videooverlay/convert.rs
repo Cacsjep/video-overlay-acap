@@ -1,6 +1,6 @@
 //! Uploads are converted on the camera, in the background: whatever arrives (from the page or
 //! over the API) and is not yet the kind of file the camera plays with the least CPU becomes
-//! MPEG-2 in a transport stream (overlaycore::video::convert). The clip keeps its name, so a preset
+//! MPEG-2 in a transport stream (overlaycore::video::convert). The clip keeps its name, so an event rule
 //! or a script that names it goes on working.
 //!
 //! One clip at a time, at low priority, on THREADS threads each in the decoder and the encoder:

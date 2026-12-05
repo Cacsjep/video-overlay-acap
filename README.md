@@ -22,14 +22,14 @@ Made for digital signage in a camera picture and for short clips on an event, fo
 - **Placement** by dragging an outline over the live picture: move it, size it by a corner (it
   keeps the shape of the clip), or press Full frame. The place is kept as fractions of the picture,
   so the clip covers the same part of the picture in every stream, whatever its resolution.
-- **Presets** save a clip with its place under a name. Each preset has an address that plays it:
-  `POST /local/videooverlay/api/trigger/<name>`.
+- **One request plays a clip**: `POST /local/videooverlay/api/play?file=...`, from a script, another
+  system or an event rule of the camera. The page shows the request for what you have set up.
 - **Decoding on the camera's CPU**, drawing on its GPU. A full HD clip takes 10 to 15 % of the
   CPU of an ARTPEC-8 camera, a 960 x 540 window about 6 %.
 
 ## Status
 
-Version 0.6. Everything below was measured on one camera: an AXIS P3265-V (ARTPEC-8, AXIS OS
+Version 0.7. Everything below was measured on one camera: an AXIS P3265-V (ARTPEC-8, AXIS OS
 12.11). Other chips and AXIS OS versions are untested. Read [Limits](#limits) before relying on it.
 
 ## Install
@@ -50,7 +50,7 @@ page or over the API, the camera converts the file in the background to MPEG-2 w
 a transport stream, 25 pictures a second, at most 1920 x 1080 (larger videos are scaled down,
 videos from a phone held upright are turned). A file that already is like that is left as it is.
 
-- The clip keeps its name, so presets and scripts that name it go on working.
+- The clip keeps its name, so scripts and event rules that name it go on working.
 - The list (`api/media`, and the page) shows `waiting`, `converting` with the progress, `ready`,
   or `failed` with the reason. A clip plays once it is ready.
 - Converting takes up to 60 % of the camera's CPU while nothing plays. On an ARTPEC-8 camera a
@@ -75,11 +75,12 @@ refused with status 507 before a byte of it is kept.
 
 ## Start a clip from an event
 
-Save a preset in the page. In the camera's own page, under System, Events:
+Set up the clip in the page (which clip, where, how) and copy the address from "API commands"
+there. In the camera's own page, under System, Events:
 
-1. Add a recipient of the type HTTP (or HTTPS) with the address
-   `http://127.0.0.1/local/videooverlay/api/trigger/<name of the preset>` and the login of an
-   administrator of the camera.
+1. Add a recipient of the type HTTP (or HTTPS) with that address, for example
+   `http://127.0.0.1/local/videooverlay/api/play?file=drive-forward.mp4&x=0.6&y=0.6&width=0.35&height=0.35`
+   and the login of an administrator of the camera.
 2. Add a rule with your condition (an input, an analytics event, a schedule) and the action
    "Send notification through HTTP", method POST, to that recipient.
 
@@ -102,15 +103,10 @@ a matching HTTP status. Requests that change something are POST, PUT or DELETE.
 | `POST api/stop` | Ends playback |
 | `GET api/status` | What plays: phase, pictures shown and not shown, load, the streams it is drawn into |
 | `GET api/events` | The status twice a second, as Server-Sent Events |
-| `GET api/presets` | The presets |
-| `PUT api/presets/<name>?file=...` | Saves a preset, with the same values as `api/play` |
-| `DELETE api/presets/<name>` | Deletes a preset |
-| `POST api/trigger/<name>` | Plays a preset |
 | `GET api/streams` | The camera's resolution and its open streams, as the app sees them |
 
 `x`, `y`, `width`, `height` and `opacity` are numbers from 0 to 1. The place is in fractions of
-the picture from its top left corner; without it the clip fills the picture. Names of clips and
-presets are letters, digits, `.`, `_` and `-`.
+the picture from its top left corner; without it the clip fills the picture. Names of clips are letters, digits, `.`, `_` and `-`.
 
 A phase is `starting`, `playing`, `ended`, `stopped` or `error` (with the reason in `error`).
 One clip plays at a time: a new one replaces the one that plays.
@@ -206,7 +202,7 @@ node scripts/e2e.mjs                 # every address of the API, from outside, a
 node scripts/play.mjs <clip> [--loop] [--x= --y= --width= --height=] [--snapshot=file.jpg]
 ```
 
-`e2e.mjs` uploads, plays, stops, saves and triggers through the camera's web server while it pulls
+`e2e.mjs` uploads, converts, plays and stops through the camera's web server while it pulls
 the camera's stream, and checks the answers, also to bad requests. It leaves nothing on the camera.
 
 ## Licence

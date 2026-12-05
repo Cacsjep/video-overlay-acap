@@ -19,7 +19,7 @@
       "appName": "videooverlay",
       "vendor": "contact@acs-dev.org",
       "vendorId": "926cbaa903",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "runMode": "respawn",
       "compatibleOsVersions": [
         {

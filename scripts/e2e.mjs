@@ -1,7 +1,7 @@
 // End-to-end test of the player app (Video Overlay) from outside, through the camera's web server:
 // every address of the API, with good and bad requests, while a viewer pulls the camera's stream.
 //   node scripts/e2e.mjs
-// Needs the test files of clips/t (see README). Takes about a minute. Leaves no clip or preset of
+// Needs the test files of clips/t (see README). Takes about a minute. Leaves no clip of
 // its own on the camera.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -195,35 +195,8 @@ r = request('DELETE', 'api/media/e2e-second.ts')
 s = session()
 check('deleting the clip that plays stops it', r.status === 200 && s?.phase === 'stopped' && !clipOf(request('GET', 'api/media'), 'e2e-second.ts'), JSON.stringify(s))
 
-console.log('-- presets')
-for (const name of ['e2e-preset', 'e2e-other']) request('DELETE', `api/presets/${name}`)
-r = request('PUT', 'api/presets/e2e-preset?file=e2e-short.ts&x=0.1&y=0.2&width=0.5&height=0.5&opacity=0.9&loop=1')
-check('save a preset', r.status === 200, show(r))
 r = request('GET', 'api/presets')
-let p = r.body?.find?.((x) => x.name === 'e2e-preset')
-check('the preset is listed as saved', p?.play?.file === 'e2e-short.ts' && p.play.x === 0.1 && p.play.y === 0.2 && p.play.width === 0.5 && p.play.opacity === 0.9 && p.play.loop === true, JSON.stringify(p))
-r = request('PUT', 'api/presets/e2e-preset?file=e2e-short.ts')
-p = request('GET', 'api/presets').body?.filter?.((x) => x.name === 'e2e-preset')
-check('saving again replaces it', r.status === 200 && p?.length === 1 && p[0].play.loop === false && p[0].play.width === 1, JSON.stringify(p))
-r = request('PUT', 'api/presets/e2e-other?file=e2e-none.ts')
-check('a preset for a clip that is not there is refused', r.status === 400, show(r))
-r = request('PUT', 'api/presets/bad%20name?file=e2e-short.ts')
-check('a preset name with a space is refused', r.status === 404, show(r))
-r = request('POST', 'api/trigger/e2e-preset')
-check('trigger', r.status === 200 && r.body?.session?.play?.file === 'e2e-short.ts', show(r))
-r = request('GET', 'api/trigger/e2e-preset')
-check('trigger needs POST', r.status === 404, show(r))
-r = request('POST', 'api/trigger/e2e-none')
-check('trigger of an unknown preset', r.status === 404, show(r))
-s = await until(['ended', 'error', 'stopped'], 10)
-check('the triggered clip plays to its end', s?.phase === 'ended' && s.shown === 75, JSON.stringify(s))
-request('DELETE', 'api/media/e2e-short.ts')
-p = request('GET', 'api/presets').body?.find?.((x) => x.name === 'e2e-preset')
-check('a preset whose clip is gone says so', p && p.play === null && !!p.problem, JSON.stringify(p))
-r = request('POST', 'api/trigger/e2e-preset')
-check('and cannot be triggered', r.status === 409, show(r))
-r = request('DELETE', 'api/presets/e2e-preset')
-check('delete the preset', r.status === 200 && !request('GET', 'api/presets').body?.some?.((x) => x.name === 'e2e-preset'), show(r))
+check('presets are gone: api/play does it all', r.status === 404, show(r))
 
 for (const name of OURS) request('DELETE', `api/media/${name}`)
 check('nothing of the test is left', !request('GET', 'api/media').body?.clips?.some((x) => x.name.startsWith('e2e-')))

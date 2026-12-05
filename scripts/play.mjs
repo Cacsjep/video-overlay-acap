@@ -1,8 +1,7 @@
-// Plays a clip or a preset with the player app on the camera while watching the camera's stream,
+// Plays a clip with the player app on the camera while watching the camera's stream,
 // as a quick check from the PC:
 //   node scripts/play.mjs <clip> [--loop] [--x=0.6 --y=0.6 --width=0.37 --height=0.37] [--opacity=1]
 //                         [--seconds=15] [--snapshot=file.jpg]
-//   node scripts/play.mjs --preset=<name>
 // Without --loop it waits for the end of the clip; with it, it stops after --seconds.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -22,9 +21,8 @@ const option = (name, fallback) => {
   return arg === undefined ? fallback : arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : true
 }
 const clip = args.find((a) => !a.startsWith('--'))
-const preset = option('preset')
-if (!clip && !preset) {
-  console.error('Usage: node scripts/play.mjs <clip> [--loop] [--x= --y= --width= --height=] [--opacity=] | --preset=<name>')
+if (!clip) {
+  console.error('Usage: node scripts/play.mjs <clip> [--loop] [--x= --y= --width= --height=] [--opacity=]')
   process.exit(2)
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -40,7 +38,7 @@ await sleep(2000)
 const query = new URLSearchParams({ file: clip ?? '' })
 for (const name of ['x', 'y', 'width', 'height', 'opacity']) if (option(name) !== undefined) query.set(name, option(name))
 if (option('loop', false)) query.set('loop', '1')
-let answer = preset ? api(`trigger/${encodeURIComponent(preset)}`, 'POST') : api(`play?${query}`, 'POST')
+let answer = api(`play?${query}`, 'POST')
 if (answer.error) {
   console.error(answer.error)
   await stream.stop()

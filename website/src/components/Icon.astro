@@ -1,0 +1,7 @@
+---
+// One Material Design Icon from @mdi/js, as in the app.
+import * as mdi from '@mdi/js';
+interface Props { name: keyof typeof mdi; size?: number; class?: string }
+const { name, size = 20, class: cls } = Astro.props;
+---
+<svg class={cls} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={mdi[name] as string} /></svg>

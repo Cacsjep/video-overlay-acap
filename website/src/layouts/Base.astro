@@ -1,0 +1,140 @@
+---
+// The page frame, built like the app: one surface on a black page, with its controls in notches cut from the edge.
+import Icon from '../components/Icon.astro';
+import { repoUrl } from '../lib/release';
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="description" content={description} />
+		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+		<title>{title}</title>
+	</head>
+	<body>
+		<div class="screen">
+			<main class="panel" id="top">
+				<div class="content"><slot /></div>
+			</main>
+			<div class="notch tr">
+				<a class="pill icon" href={repoUrl} aria-label="Video Overlay on GitHub" title="GitHub"><Icon name="mdiGithub" /></a>
+			</div>
+		</div>
+		<dialog class="zoom" id="zoom" aria-label="Enlarged picture"><img alt="" /></dialog>
+		<script>
+			// Every screenshot opens full size on click; a click anywhere or Escape closes it.
+			const zoom = document.getElementById('zoom') as HTMLDialogElement;
+			const big = zoom.querySelector('img')!;
+			document.addEventListener('click', (e) => {
+				const img = (e.target as Element).closest<HTMLImageElement>('.shot img, .prose img');
+				if (!img) return;
+				big.src = img.currentSrc || img.src;
+				big.alt = img.alt;
+				zoom.showModal();
+			});
+			zoom.addEventListener('click', () => zoom.close());
+		</script>
+	</body>
+</html>
+
+<style is:global>
+	/* The app's tokens (ui/src/style.css), dark only. */
+	:root {
+		--bg: #000;
+		--surface: #1c1c1e;
+		--surface-hover: #2c2c2e;
+		--panel: #09090a;
+		--group: #141416;
+		--group-hover: #1c1c1f;
+		--sep: #26262a;
+		--strip: #0c0c0c;
+		--text: #fff;
+		--sec: #a1a1a8;
+		--on-bg: #fff;
+		--on-fg: #000;
+		--accent: #ffcc33;
+		--on-fill: #000;
+		--orange: #ff9f0a;
+		--rec: #0a84ff;
+		--gap: 12px;
+		--inset: 5px;
+		--r: 14px;
+		color-scheme: dark;
+	}
+	html, body { height: 100%; margin: 0; background: var(--bg); }
+	body {
+		font: 15px/1.45 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif;
+		letter-spacing: -0.01em;
+		color: var(--text);
+		-webkit-font-smoothing: antialiased;
+	}
+	a { color: inherit; }
+	:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
+	code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--surface); }
+
+	/* The surface and the notches cut from it, exactly as in the app. */
+	.screen { position: fixed; inset: 0; }
+	.panel {
+		position: absolute; inset: var(--gap); overflow-y: auto; border-radius: var(--r); background: var(--panel);
+		scrollbar-width: thin; scrollbar-color: var(--surface-hover) transparent;
+	}
+	.content { max-width: 1120px; margin: 0 auto; padding: 88px 28px 72px; }
+	.notch { position: absolute; z-index: 5; display: flex; gap: 8px; padding: var(--gap); background: var(--bg); }
+	.notch::before, .notch::after { content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none; }
+	.notch.tr { top: 0; right: 0; padding: var(--gap) var(--gap) var(--inset) var(--inset); border-bottom-left-radius: calc(22px + var(--inset)); }
+	.notch.tr::before { top: var(--gap); left: -14px; background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+	.notch.tr::after { top: 100%; right: var(--gap); background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+	.notch.tl { top: 0; left: 0; padding: var(--gap) var(--inset) var(--inset) var(--gap); border-bottom-right-radius: calc(22px + var(--inset)); }
+	.notch.tl::before { top: var(--gap); right: -14px; background: radial-gradient(circle at 100% 100%, transparent 13.5px, var(--bg) 14px); }
+	.notch.tl::after { top: 100%; left: var(--gap); background: radial-gradient(circle at 100% 100%, transparent 13.5px, var(--bg) 14px); }
+	.notch.bc { bottom: 0; left: 0; right: 0; margin: 0 auto; width: fit-content; padding: var(--inset) var(--inset) var(--gap); border-radius: calc(22px + var(--inset)) calc(22px + var(--inset)) 0 0; }
+	.notch.bc::before { bottom: var(--gap); left: -14px; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--bg) 14px); }
+	.notch.bc::after { bottom: var(--gap); right: -14px; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--bg) 14px); }
+
+	/* Pills and the two-way switch, as in the app. */
+	.pill {
+		display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; box-sizing: border-box;
+		border-radius: 22px; background: var(--surface); color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap;
+		transition: background 0.15s, transform 0.1s;
+	}
+	.pill:hover { background: var(--surface-hover); }
+	.pill:active { transform: scale(0.97); }
+	.pill.icon { width: 44px; padding: 0; }
+	.pill.primary { background: var(--accent); color: var(--on-fill); }
+	.pill.primary:hover { background: #ffd65c; }
+	.seg { display: flex; height: 44px; box-sizing: border-box; padding: 3px; border-radius: 22px; background: var(--surface); font-size: 14px; font-weight: 600; }
+	.seg a { display: flex; align-items: center; padding: 0 20px; border-radius: 19px; text-decoration: none; color: var(--text); transition: background 0.15s, color 0.15s; }
+	.seg a:not(.on):hover { background: var(--surface-hover); }
+	.seg a.on { background: var(--on-bg); color: var(--on-fg); }
+
+	/* Strips: full-width rows as in the app's lists, with a pocket cut into the left end for an icon. */
+	.group { display: flex; flex-direction: column; gap: 4px; }
+	.cap { margin: 40px 0 12px 4px; font-size: 13px; font-weight: 500; color: var(--sec); letter-spacing: 0; }
+	.strip {
+		position: relative; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 16px; box-sizing: border-box;
+		border-radius: var(--r); background: var(--strip);
+	}
+	.strip .go { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 19px; background: var(--surface); color: var(--accent); }
+	.strip .grow { flex: 1; min-width: 0; }
+	.strip .title { display: block; font-weight: 600; }
+	.strip .sub { display: block; color: var(--sec); font-size: 14px; }
+
+	/* Enlarged screenshots. */
+	.shot img, .prose img { cursor: zoom-in; }
+	.zoom { max-width: none; max-height: none; width: 100vw; height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; border: 0; background: transparent; cursor: zoom-out; }
+	.zoom::backdrop { background: rgba(0, 0, 0, 0.88); }
+	.zoom[open] { display: grid; place-items: center; }
+	.zoom img { max-width: 100%; max-height: 100%; border-radius: var(--r); box-shadow: 0 0 0 1px var(--sep); }
+
+	@media (max-width: 640px) {
+		.content { padding: 76px 16px 56px; }
+	}
+	@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>

@@ -11,3 +11,4 @@ clips
 results/*.json
 # The planning document of the proof of concept stays local.
 Video overlay ACAP PoC plan and draft spec.md
+website/.astro

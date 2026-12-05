@@ -1,0 +1,219 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { assetFor, latestRelease, releasePage, repo, repoUrl, targets } from '../lib/release';
+
+const release = await latestRelease();
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const mb = (n?: number) => (n ? `${(n / 1e6).toFixed(1)} MB` : '');
+
+const features = [
+	{ icon: 'mdiPlay', title: 'Clips inside the stream', sub: 'Every viewer and every recording gets the clip in the picture. No extra stream, no server.' },
+	{ icon: 'mdiSync', title: 'Upload any video', sub: 'MP4, MOV, MKV, WebM, AVI or TS, up to 4K. The camera converts it itself.' },
+	{ icon: 'mdiCropFree', title: 'Place it by dragging', sub: 'Move and size an outline over the live picture, or fill the frame. The same place in every stream.' },
+	{ icon: 'mdiApi', title: 'One request plays a clip', sub: 'From a script, another system or an event rule of the camera. The page shows the request.' },
+	{ icon: 'mdiSd', title: 'SD card or built-in memory', sub: 'Clips go to the SD card when there is one. The page shows the room of both.' },
+	{ icon: 'mdiChip', title: 'Light on the camera', sub: 'Decoded on the CPU, drawn by the GPU: a full HD clip takes about 11 % of an ARTPEC-8.' },
+] as const;
+
+const uses = [
+	{ icon: 'mdiBoomGate', title: 'Gates and licence plates', sub: '"Please drive forward": a short clip when a plate was read or an input changed.' },
+	{ icon: 'mdiTelevisionPlay', title: 'Signage in the picture', sub: 'A clip that plays once, or loops, in a corner or over the whole picture.' },
+] as const;
+
+const measured = [
+	['1920 x 1080 clip, full frame', 'about 11 % of the CPU'],
+	['1280 x 720 clip', 'about 8 %'],
+	['960 x 540 window in seven streams at once', 'about 8 %'],
+	['Converting a 1280 x 720 H.264 video', '1.3 times its length'],
+	['Converting a 1920 x 1080 H.264 video', '3.4 times its length'],
+	['The package', '2.5 MB'],
+];
+
+const shots = [
+	{ src: 'converting.png', title: 'Converted on the camera', sub: 'An upload becomes MPEG-2 in the background and keeps its name. The list shows how far it is.' },
+	{ src: 'upload.png', title: 'Upload in two steps', sub: 'Drop a file, then choose where it is kept. A storage it does not fit in is not offered.' },
+];
+---
+<Base title="Video Overlay - play video clips inside an Axis camera's stream" description="An ACAP that plays video clips inside the video stream of an Axis camera: upload any video, place it in the picture, start it with one HTTP request or an event rule.">
+	<section class="hero">
+		<p class="kicker">ACAP for Axis cameras · AXIS OS 12 · aarch64</p>
+		<h1>Play a clip<br />inside the camera's picture.</h1>
+		<p class="lead">
+			Video Overlay plays video clips inside the stream of an Axis camera. Upload a video, drag it to where it
+			belongs in the picture, and start it from the page, with one HTTP request or from an event rule of the
+			camera. Decoded and drawn on the camera itself.
+		</p>
+		<div class="actions">
+			<a class="pill primary" href="#download"><Icon name="mdiDownload" />Download{release.version && ` ${release.version}`}</a>
+			<a class="pill" href="#api"><Icon name="mdiApi" />HTTP API</a>
+			<a class="pill" href={repoUrl}><Icon name="mdiGithub" />Source</a>
+		</div>
+	</section>
+
+	<figure class="shot wide">
+		<img src={`${base}screens/page.png`} alt="The page of the app: clips and storage on the left, the live picture with a clip playing in it, playback options and API commands on the right" width="1376" height="761" />
+		<figcaption><b>A clip playing in a window of the live picture.</b> What the page shows is what every viewer of the camera gets.</figcaption>
+	</figure>
+
+	<h2 class="cap">What it does</h2>
+	<div class="group features">
+		{features.map((f) => (
+			<div class="strip">
+				<span class="go"><Icon name={f.icon} /></span>
+				<span class="grow"><span class="title">{f.title}</span><span class="sub">{f.sub}</span></span>
+			</div>
+		))}
+	</div>
+
+	<h2 class="cap">Made for</h2>
+	<div class="group uses">
+		{uses.map((f) => (
+			<div class="strip">
+				<span class="go"><Icon name={f.icon} /></span>
+				<span class="grow"><span class="title">{f.title}</span><span class="sub">{f.sub}</span></span>
+			</div>
+		))}
+	</div>
+
+	<h2 class="cap" id="api">The API</h2>
+	<div class="split">
+		<pre class="code"><span class="c"># upload a video; the camera converts it</span>
+curl --anyauth -u root:&lt;password&gt; -k -X PUT \
+  --data-binary @welcome.mp4 \
+  <span class="s">"https://&lt;camera&gt;/local/videooverlay/api/media/welcome.mp4?offset=0"</span>
+
+<span class="c"># play it in the lower right corner, once</span>
+curl --anyauth -u root:&lt;password&gt; -k -X POST \
+  <span class="s">"https://&lt;camera&gt;/local/videooverlay/api/play?file=welcome.mp4&amp;x=0.6&amp;y=0.6&amp;width=0.35&amp;height=0.35"</span>
+
+<span class="c"># stop</span>
+curl --anyauth -u root:&lt;password&gt; -k -X POST \
+  <span class="s">"https://&lt;camera&gt;/local/videooverlay/api/stop"</span></pre>
+		<div class="say">
+			<p>Everything the page does is one HTTP request with an administrator's login. The page shows the requests for the clip and the place you have set up, ready to copy.</p>
+			<p>The place is in fractions of the picture, so a clip covers the same part of it in every stream, whatever its resolution.</p>
+			<p>An event rule of the camera plays a clip by sending the <code>api/play</code> address with POST. All requests are in the <a href={`${repoUrl}#http-api`}>README</a>.</p>
+		</div>
+	</div>
+
+	<h2 class="cap">Measured</h2>
+	<div class="group pkgs">
+		{measured.map(([name, value]) => (
+			<div class="strip small"><span class="grow"><span class="sub">{name}</span><span class="title">{value}</span></span></div>
+		))}
+	</div>
+	<p class="note">On an AXIS P3265-V (ARTPEC-8, AXIS OS 12.11), the only model it was tested on. The CPU share is of all four cores together; no picture was lost and the camera's stream kept 25 a second.</p>
+
+	<h2 class="cap">Looks like this</h2>
+	<div class="shots">
+		{shots.map((s) => (
+			<figure class="shot">
+				<img src={`${base}screens/${s.src}`} alt={s.title} width="1376" height="761" loading="lazy" />
+				<figcaption><b>{s.title}.</b> {s.sub}</figcaption>
+			</figure>
+		))}
+	</div>
+
+	<h2 class="cap" id="download">Download</h2>
+	<div class="group" data-release={repo}>
+		{targets.map((t) => {
+			const a = assetFor(release.assets, t.arch);
+			return (
+				<div class="strip dl" data-arch={t.arch}>
+					<span class="go"><Icon name="mdiChip" /></span>
+					<span class="grow">
+						<span class="title">{t.arch} <span class="badge" data-signed hidden={!a?.signed}>Signed</span></span>
+						<span class="sub">{t.title}</span>
+					</span>
+					<span class="meta" data-meta>{a ? `${release.version} · ${mb(a.size)}` : ''}</span>
+					<a class="pill primary" data-link href={a?.browser_download_url ?? releasePage}>
+						<Icon name="mdiDownload" /><span data-label>{a ? '.eap' : 'Releases'}</span>
+					</a>
+				</div>
+			);
+		})}
+	</div>
+	<p class="note" data-none hidden={release.assets.length > 0}>
+		There is no release yet. Build it from the <a href={repoUrl}>source</a>: <code>.\build.ps1</code>.
+	</p>
+
+	<h2 class="cap">Install</h2>
+	<ol class="group steps">
+		<li class="strip"><span class="go num">1</span><span class="grow"><span class="title">Install the .eap</span><span class="sub">In the camera's web interface under Apps, Add app. The package is not signed, so switch on "Allow unsigned apps" first.</span></span></li>
+		<li class="strip"><span class="go num">2</span><span class="grow"><span class="title">Open it</span><span class="sub">Start the app and click Open, or go to <code>https://&lt;camera&gt;/local/videooverlay/ui/</code> as an administrator.</span></span></li>
+		<li class="strip"><span class="go num">3</span><span class="grow"><span class="title">Upload a video and press Play</span><span class="sub">The camera converts it first, which takes a while. Then drag the outline to where the clip belongs.</span></span></li>
+	</ol>
+
+	<footer class="foot">
+		<span>Open source under the MIT licence · <a href={repoUrl}>GitHub</a> · <a href={`${repoUrl}/blob/main/THIRD-PARTY.md`}>Licences</a> (the app contains FFmpeg under the LGPL)</span>
+		<span>No sound. One clip at a time. Only administrators of the camera can open the page or call the API.</span>
+		<span>Axis, AXIS OS and ACAP are trademarks of Axis AB. Video Overlay is not made by Axis.</span>
+	</footer>
+</Base>
+
+<script>
+	// The latest release again in the browser, so a new release shows without a rebuild of the site.
+	const box = document.querySelector<HTMLElement>('[data-release]');
+	const repo = box?.dataset.release;
+	if (box && repo) {
+		fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+			.then((r) => (r.ok ? r.json() : null))
+			.then((r) => {
+				// The player only: the benchmark app is released beside it.
+				const assets = (r?.assets ?? []).filter((a: any) => /^(signed_)?video_overlay/i.test(a.name));
+				if (!assets.length) return;
+				for (const row of box.querySelectorAll<HTMLElement>('[data-arch]')) {
+					const arch = row.dataset.arch!;
+					const signed = assets.find((a: any) => new RegExp(`^signed_.*_${arch}\\.eap$|_${arch}_signed\\.eap$`, 'i').test(a.name));
+					const asset = signed ?? assets.find((a: any) => new RegExp(`_${arch}\\.eap$`, 'i').test(a.name));
+					if (!asset) continue;
+					row.querySelector<HTMLAnchorElement>('[data-link]')!.href = asset.browser_download_url;
+					row.querySelector('[data-label]')!.textContent = '.eap';
+					row.querySelector('[data-meta]')!.textContent = `${r.tag_name} · ${(asset.size / 1e6).toFixed(1)} MB`;
+					row.querySelector<HTMLElement>('[data-signed]')!.hidden = !signed;
+				}
+				document.querySelector<HTMLElement>('[data-none]')!.hidden = true;
+			})
+			.catch(() => undefined);
+	}
+</script>
+
+<style>
+	.hero { padding: 40px 4px 8px; }
+	.kicker { margin: 0 0 14px; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+	h1 { font-size: clamp(32px, 5.2vw, 56px); line-height: 1.05; font-weight: 700; }
+	.lead { max-width: 660px; margin: 18px 0 0; color: var(--sec); font-size: 18px; line-height: 1.5; }
+	.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+	.shot { margin: 0; }
+	.shot.wide { margin-top: 40px; }
+	.shot img { display: block; width: 100%; height: auto; border-radius: var(--r); box-shadow: 0 0 0 1px var(--sep); background: #000; }
+	.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+	.shot figcaption { margin-top: 10px; color: var(--sec); font-size: 14px; }
+	.shot figcaption b { color: var(--text); font-weight: 600; }
+	.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+	.uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+	.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+	pre.code { margin: 0; padding: 18px 20px; border-radius: var(--r); background: var(--strip); font: 13px/1.6 ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace; overflow-x: auto; }
+	.code .c { color: var(--sec); } .code .s { color: #ffd75c; }
+	.say p { margin: 0 0 12px; color: var(--sec); line-height: 1.5; }
+	.pkgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+	.strip.small { min-height: 44px; padding: 10px 14px; gap: 10px; }
+	.strip.small .sub { font-size: 13px; }
+	.dl .meta { color: var(--sec); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.dl .pill { height: 40px; }
+	.badge { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+	.note { margin: 12px 4px 0; color: var(--sec); font-size: 14px; }
+	.steps { margin: 0; padding: 0; list-style: none; }
+	.num { color: var(--on-fill) !important; background: var(--accent) !important; font-weight: 700; }
+	.foot { display: flex; flex-direction: column; gap: 4px; margin-top: 56px; padding: 0 4px; color: var(--sec); font-size: 13px; }
+	@media (max-width: 860px) {
+		.shots, .split { grid-template-columns: minmax(0, 1fr); }
+		.features, .pkgs, .uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	}
+	@media (max-width: 640px) {
+		.features, .pkgs, .uses { grid-template-columns: minmax(0, 1fr); }
+		.dl { flex-wrap: wrap; }
+		.dl .meta { order: 3; width: 100%; padding-left: 52px; }
+	}
+</style>

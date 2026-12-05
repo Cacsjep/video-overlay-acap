@@ -431,8 +431,8 @@ function drawRun() {
   const s = session
   const tiles = [
     ['State', !s ? 'Idle' : { starting: 'Starting', playing: 'Playing', ended: 'Ended', stopped: 'Stopped', error: 'Error' }[s.phase] || s.phase, s?.phase === 'error' ? 'bad' : ''],
-    ['Pictures a second', on ? fmt(s.fps) : '–', on && s.video && s.fps > 0 && s.fps < s.video.fps - 1.5 ? 'bad' : ''],
-    ['Share of the CPU', on && s.cpu ? fmt(s.cpu) + ' <small>% of ' + (info?.cores || 4) + ' cores</small>' : '–', on && s.cpu > 30 ? 'bad' : ''],
+    ['Pictures / s', on ? fmt(s.fps) : '–', on && s.video && s.fps > 0 && s.fps < s.video.fps - 1.5 ? 'bad' : ''],
+    ['CPU, all cores', on && s.cpu ? fmt(s.cpu) + ' <small>%</small>' : '–', on && s.cpu > 30 ? 'bad' : ''],
     ['Shown', s ? String(s.shown) : '–', ''],
     ['Not shown', s ? String(s.dropped) : '–', s && s.dropped > 0 ? 'bad' : ''],
     ['Memory', on && s.memoryMb ? fmt(s.memoryMb, 0) + ' <small>MB</small>' : '–', ''],

@@ -8,6 +8,8 @@ stream, no server, no change at the video management system.
 Made for digital signage in a camera picture and for short clips on an event, for example
 "please drive forward" at a gate when a licence plate was read.
 
+Website: https://cacsjep.github.io/video-overlay-acap/
+
 ![The page of the app](docs/screenshot.png)
 
 ## What it does
@@ -192,7 +194,8 @@ password: ...
 
 Layout: `src/` is the shared library (overlay, GPU, decoder, HTTP), `src/bin/videooverlay` the
 player and `player-ui/` its page, `player-app/` its manifest. `src/bin/overlaybench`, `ui/` and
-`app/` are the benchmark app of the proof of concept.
+`app/` are the benchmark app of the proof of concept. `website/` is the site on GitHub Pages (Astro:
+`npm ci && npm run build` there).
 
 ## Test
 

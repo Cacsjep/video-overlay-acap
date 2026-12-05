@@ -1,0 +1,14 @@
+{
+  "name": "video-overlay-website",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@mdi/js": "7.4.47",
+    "astro": "7.4.13"
+  }
+}

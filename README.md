@@ -16,8 +16,8 @@ Made for digital signage in a camera picture and for short clips on an event, fo
   AVI, TS with H.264, H.265, MPEG-4, VP8, VP9 or MPEG-2, up to 4K). The camera converts each upload
   itself to the format it plays with the least CPU.
 - **Storage** on the SD card when the camera has one, or in the camera's own memory (200 MB for
-  clips). The page shows the free space of both and lets you choose; an upload that does not fit
-  is refused before it starts.
+  clips). The page shows the room of both; the upload dialog asks where a clip goes and does
+  not offer a storage the file does not fit in.
 - **Playback** once (the camera's own picture is back at the end) or looped, with an opacity.
 - **Placement** by dragging an outline over the live picture: move it, size it by a corner (it
   keeps the shape of the clip), or press Full frame. The place is kept as fractions of the picture,

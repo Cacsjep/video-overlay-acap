@@ -14,6 +14,19 @@
 </head>
 <body>
 <div class="screen">
+  <aside class="pane side left" id="left" aria-label="Clips and storage">
+    <div class="surface" id="clipsPane"><div class="scroll"><main>
+      <div class="caprow"><h2 class="cap">Clips</h2><button class="pill tiny" id="uploadBtn" data-tip="Any video file. After the upload the camera converts it to the format it plays best (MPEG-2, 25 pictures a second, full HD at most), which takes a while.">Upload</button></div>
+      <div class="group" id="clips" role="radiogroup" aria-label="Clip"></div>
+      <p class="note" id="message" role="status"></p>
+    </main></div></div>
+    <div class="resizer" id="resizer" role="separator" aria-orientation="horizontal" aria-label="Size of the clip list against the storage" tabindex="0"></div>
+    <div class="surface" id="storagePane"><div class="scroll"><main>
+      <h2 class="cap">Storage</h2>
+      <div class="group" id="stores"></div>
+    </main></div></div>
+  </aside>
+
   <div class="work">
     <section class="pane live" aria-label="Live picture">
       <div class="surface">
@@ -26,7 +39,6 @@
       </div>
       <div class="notch tr xs">
         <button class="pill tiny" id="fullBtn" aria-pressed="false" data-tip="The clip fills the whole picture. Turn it off to place it as a window: drag the outline to move it, a corner to size it."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z"/></svg>Full frame</button>
-        <button class="pill tiny" id="liveBtn" aria-pressed="true" data-tip="The camera's picture as viewers get it, with the clip in it. A clip is only drawn while somebody watches a stream."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M17,10.5V7A1,1 0 0,0 16,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16A1,1 0 0,0 17,17V13.5L21,17.5V6.5L17,10.5Z"/></svg>Live</button>
         <button class="pill tiny icon" id="themeBtn" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18M12,16V8A4,4 0 0,0 8,12A4,4 0 0,0 12,16M11,1H13V4H11V1M11,20H13V23H11V20M1,11H4V13H1V11M20,11H23V13H20V11Z"/></svg></button>
       </div>
       <div class="notch bc">
@@ -41,14 +53,9 @@
     </section>
   </div>
 
-  <aside class="pane side" aria-label="Clips and presets">
+
+  <aside class="pane side" aria-label="Playback and presets">
     <div class="surface"><div class="scroll"><main id="sideMain">
-      <div class="caprow"><h2 class="cap">Clips</h2><button class="pill tiny" id="uploadBtn" data-tip="Any video file. After the upload the camera converts it to the format it plays best (MPEG-2, 25 pictures a second, full HD at most), which takes a while.">Upload</button></div>
-      <div class="group" id="clips" role="radiogroup" aria-label="Clip"></div>
-      <input type="file" id="file" accept="video/*,.ts,.m2v,.mpg,.mpeg,.mp4,.mov,.mkv,.webm,.h264" hidden>
-      <p class="note" id="message" role="status"></p>
-      <h2 class="cap">Uploads go to</h2>
-      <div class="group" id="stores" role="radiogroup" aria-label="Where uploads are kept"></div>
       <h2 class="cap">Playback</h2>
       <div class="group" id="settings"></div>
       <h2 class="cap">Presets</h2>
@@ -60,6 +67,27 @@
     </main></div></div>
   </aside>
 </div>
+
+<dialog class="sheet" id="uploadDialog" aria-labelledby="uploadTitle">
+  <div class="caprow"><h2 class="title" id="uploadTitle">Upload a clip</h2><span class="steps" id="uploadStep">1 of 2</span></div>
+  <div id="stepFile">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a video file, or drop one here">
+      <svg width="28" height="28" viewBox="0 0 24 24"><path fill="currentColor" d="M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z"/></svg>
+      <span class="title">Drop a video here</span><span class="sub">or click to choose a file. The camera converts it after the upload.</span>
+    </div>
+    <input type="file" id="file" accept="video/*,.ts,.m2v,.mpg,.mpeg,.mp4,.mov,.mkv,.webm,.avi,.h264" hidden>
+  </div>
+  <div id="stepStore" hidden>
+    <p class="note" id="uploadFile"></p>
+    <div class="group" id="uploadStores" role="radiogroup" aria-label="Where the clip is kept"></div>
+  </div>
+  <div class="buttons">
+    <button class="pill tiny" id="uploadCancel">Cancel</button>
+    <span class="grow"></span>
+    <button class="pill tiny" id="uploadBack" hidden>Back</button>
+    <button class="pill tiny go" id="uploadGo" hidden>Upload</button>
+  </div>
+</dialog>
 <div class="tip" id="tip" role="tooltip"></div>
 </body>
 </html>

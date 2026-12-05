@@ -33,7 +33,7 @@ let chosen = keep.get('clip', '')
 let busy = false // a play or stop request is on its way
 let told = 0 // the session whose error was shown
 const uploads = new Map() // name -> { share: 0 to 1, what: 'Converting' or 'Uploading' }
-let target = keep.get('store', '') // the storage uploads go to: 'sd' or 'flash'; '' is the first that can be used
+let target = '' // the storage chosen in the upload dialog: 'sd' or 'flash'
 
 // A changing query: AXIS OS blocks a client that repeats one URL too often.
 const stamp = (url) => url + (url.includes('?') ? '&' : '?') + 'n=' + Date.now()
@@ -176,29 +176,20 @@ function about(c) {
 const progress = (u) => `${u.what}, ${Math.round(u.share * 100)} %`
 // Only said when there is a choice: with no SD card every clip is in the camera.
 const storeName = (id) => (media.stores.filter((s) => s.available).length > 1 ? ', ' + (media.stores.find((s) => s.id === id)?.name || id) : '')
-// The storage uploads go to: the chosen one if it can be used, else the first that can (the SD card comes first).
-const store = () => media.stores.find((s) => s.id === target && s.available) || media.stores.find((s) => s.available)
+const storeText = (s) => (!s.available ? s.note || 'Not available'
+  : s.id === 'flash' ? `${mb(s.free)} free of the ${mb(s.total)} clips may take here`
+  : `${mb(s.free)} free of ${mb(s.total)}` + (s.used ? `, clips take ${mb(s.used)}` : ''))
+const storeTitle = (s) => (s.name === 'Camera' ? 'Camera (built-in memory)' : s.name)
+// How things stand with the storages: the room of each, and how many clips it holds.
 function drawStores() {
-  const to = store()
   $('stores').innerHTML = media.stores.map((s) => {
-    const sub = !s.available ? s.note || 'Not available'
-      : s.id === 'flash' ? `${mb(s.free)} free of the ${mb(s.total)} clips may take here`
-      : `${mb(s.free)} free of ${mb(s.total)}` + (s.used ? `, clips take ${mb(s.used)}` : '')
     const fill = s.available && s.total ? Math.max(0, Math.min(1, 1 - s.free / s.total)) : 0
-    return `<div class="row clip store${s.available ? '' : ' off'}" role="radio" tabindex="${s.available ? 0 : -1}" aria-checked="${s === to}" aria-disabled="${!s.available}" data-store="${s.id}">` +
-      `<span class="grow"><span class="title">${esc(s.name === 'Camera' ? 'Camera (built-in memory)' : s.name)}</span><span class="sub">${esc(sub)}</span></span>` +
-      (s.available ? `<span class="bar fill" style="width:${fill * 100}%"></span>` : '') + '</div>'
+    const count = media.clips.filter((c) => c.store === s.id).length
+    return `<div class="row store${s.available ? '' : ' off'}">` +
+      `<span class="grow"><span class="title">${esc(storeTitle(s))}</span><span class="sub">${esc(storeText(s))}</span>` +
+      (s.available ? `<span class="meter"><i style="width:${fill * 100}%"></i></span>` : '') + '</span>' +
+      (s.available ? `<span class="count">${count} ${count === 1 ? 'clip' : 'clips'}</span>` : '') + '</div>'
   }).join('')
-}
-$('stores').onclick = (event) => {
-  const row = event.target.closest('[data-store]')
-  if (!row || row.getAttribute('aria-disabled') === 'true') return
-  target = row.dataset.store
-  keep.set('store', target)
-  drawStores()
-}
-$('stores').onkeydown = (event) => {
-  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-store]')) { event.preventDefault(); event.target.click() }
 }
 function drawClips() {
   const rows = media.clips.map((c) =>
@@ -241,9 +232,64 @@ $('clips').onclick = async (event) => {
 $('clips').onkeydown = (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-clip]')) { event.preventDefault(); event.target.click() }
 }
-$('uploadBtn').onclick = () => $('file').click()
 
-// ---- Upload ----
+// ---- Upload: a dialog in two steps, the file, then where it is kept ----
+
+let picked = null // the file chosen in the dialog
+const fitsIn = (s, file, name) => s.available && file.size <= s.free + (media.clips.find((c) => c.name === name && c.store === s.id)?.size || 0)
+const plainName = (file) => file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-100).replace(/^\.+/, '') || 'clip'
+function drawUpload() {
+  const second = !!picked
+  $('stepFile').hidden = second
+  $('stepStore').hidden = !second
+  $('uploadBack').hidden = $('uploadGo').hidden = !second
+  $('uploadStep').textContent = second ? '2 of 2' : '1 of 2'
+  if (!second) return
+  const name = plainName(picked)
+  $('uploadFile').textContent = `${picked.name}, ${mb(picked.size)}. Where shall it be kept?`
+  if (!media.stores.some((s) => s.id === target && fitsIn(s, picked, name))) target = media.stores.find((s) => fitsIn(s, picked, name))?.id || ''
+  $('uploadStores').innerHTML = media.stores.map((s) => {
+    const ok = fitsIn(s, picked, name)
+    const sub = s.available && !ok ? `Too little room for this file: ${mb(s.free)} free` : storeText(s)
+    return `<div class="row clip store${ok ? '' : ' off'}" role="radio" tabindex="${ok ? 0 : -1}" aria-checked="${s.id === target}" aria-disabled="${!ok}" data-store="${s.id}">` +
+      `<span class="grow"><span class="title">${esc(storeTitle(s))}</span><span class="sub">${esc(sub)}</span></span></div>`
+  }).join('')
+  $('uploadGo').disabled = !target
+}
+function pick(file) {
+  if (!file) return
+  picked = file
+  loadMedia().catch(() => undefined).then(drawUpload)
+  drawUpload()
+}
+$('uploadBtn').onclick = () => { picked = null; drawUpload(); $('uploadDialog').showModal() }
+$('uploadCancel').onclick = () => $('uploadDialog').close()
+$('uploadBack').onclick = () => { picked = null; drawUpload() }
+$('drop').onclick = () => $('file').click()
+$('drop').onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('file').click() } }
+$('file').onchange = () => { const file = $('file').files[0]; $('file').value = ''; pick(file) }
+for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+  $('uploadDialog').addEventListener(type, (event) => {
+    event.preventDefault()
+    $('drop').classList.toggle('over', type === 'dragenter' || type === 'dragover')
+    if (type === 'drop') pick(event.dataTransfer?.files?.[0])
+  })
+}
+$('uploadStores').onclick = (event) => {
+  const row = event.target.closest('[data-store]')
+  if (!row || row.getAttribute('aria-disabled') === 'true') return
+  target = row.dataset.store
+  drawUpload()
+}
+$('uploadStores').onkeydown = (event) => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-store]')) { event.preventDefault(); event.target.click() }
+}
+$('uploadGo').onclick = () => {
+  const file = picked
+  const to = media.stores.find((s) => s.id === target && s.available)
+  $('uploadDialog').close()
+  if (file && to) send(file, to)
+}
 
 // Sends a file to the camera piece by piece as its bytes arrive.
 function sender(name, to, size) {
@@ -285,22 +331,17 @@ async function sendAsItIs(file, name, to, onShare) {
     throw e
   }
 }
-$('file').onchange = async () => {
-  const file = $('file').files[0]
-  $('file').value = ''
-  if (!file || uploads.size) return
-  const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-100).replace(/^\.+/, '') || 'clip'
-  const to = store()
+async function send(file, to) {
+  if (uploads.size) return
+  const name = plainName(file)
   const state = { share: 0, what: 'Uploading' }
   try {
-    await loadMedia()
-    if (!to) throw new Error('there is no storage to keep it in')
     uploads.set(name, state)
     drawClips()
     await sendAsItIs(file, name, to, (share) => { state.share = share; drawClips() })
     chosen = name
     keep.set('clip', chosen)
-    say('Uploaded ' + name)
+    say('Uploaded ' + name + '. The camera converts it now if it has to.')
   } catch (e) {
     say('Upload of ' + file.name + ': ' + e.message, true)
   }
@@ -434,7 +475,6 @@ async function startLive() {
   state.textContent = 'Connecting to the camera…'
   try {
     const { play } = await import('./live.js')
-    if ($('liveBtn').getAttribute('aria-pressed') !== 'true') return
     stopLive = play(video, picture, (event) => {
       if (event === 'playing') {
         liveRetry = 0
@@ -449,7 +489,7 @@ async function startLive() {
         state.textContent = 'The live picture stopped. Trying again…'
         // Slower each time: AXIS OS blocks a client that asks too often.
         liveRetry = Math.min(30000, (liveRetry || 2500) * 2)
-        liveTimer = setTimeout(() => { if ($('liveBtn').getAttribute('aria-pressed') === 'true' && !document.hidden) startLive() }, liveRetry)
+        liveTimer = setTimeout(() => { if (!document.hidden) startLive() }, liveRetry)
       }
     })
   } catch (e) {
@@ -461,23 +501,8 @@ function endLive() {
   stopLive = null
   $('liveVideo').classList.add('dim')
 }
-$('liveBtn').onclick = () => {
-  const on = $('liveBtn').getAttribute('aria-pressed') !== 'true'
-  $('liveBtn').setAttribute('aria-pressed', String(on))
-  keep.set('live', on ? '1' : '0')
-  if (on) startLive()
-  else {
-    clearTimeout(liveTimer)
-    endLive()
-    $('liveVideo').removeAttribute('src')
-    $('liveVideo').load()
-    $('liveState').hidden = false
-    $('liveState').textContent = 'The live picture is off: no stream is pulled by this page'
-  }
-}
 // A hidden page pulls no stream.
 document.addEventListener('visibilitychange', () => {
-  if ($('liveBtn').getAttribute('aria-pressed') !== 'true') return
   if (document.hidden) { clearTimeout(liveTimer); endLive() } else if (!stopLive) startLive()
 })
 
@@ -511,6 +536,36 @@ $('themeBtn').onclick = () => {
 }
 
 
+// ---- The left side: clips over storage, with a bar between them to size the two ----
+
+{
+  let share = Number(keep.get('split', '0.5'))
+  const apply = () => {
+    share = Math.max(0.2, Math.min(0.8, Number.isFinite(share) ? share : 0.5))
+    $('clipsPane').style.flex = `${share} 1 0`
+    $('storagePane').style.flex = `${1 - share} 1 0`
+    $('resizer').setAttribute('aria-valuenow', String(Math.round(share * 100)))
+  }
+  const bar = $('resizer')
+  bar.onpointerdown = (event) => {
+    event.preventDefault()
+    try { bar.setPointerCapture(event.pointerId) } catch (e) { /* drags while the pointer is over the bar */ }
+    const box = $('left').getBoundingClientRect()
+    bar.onpointermove = (move) => { share = (move.clientY - box.top) / box.height; apply() }
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; keep.set('split', String(share)) }
+  }
+  bar.ondblclick = () => { share = 0.5; apply(); keep.set('split', '0.5') }
+  bar.onkeydown = (event) => {
+    const step = { ArrowUp: -0.05, ArrowDown: 0.05 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    share += step
+    apply()
+    keep.set('split', String(share))
+  }
+  apply()
+}
+
 // ---- Start ----
 
 fitFrame()
@@ -523,11 +578,10 @@ call('info').then((answer) => {
   if (info.picture?.width > 0 && info.picture?.height > 0) picture = info.picture
   fitFrame(); drawPlace()
   // The live picture is asked for in the camera's own resolution.
-  if (keep.get('live', '1') === '1') startLive()
+  startLive()
   if (!info.overlay) say('This camera has no overlay library the app can use: ' + (info.overlayError || ''), true)
   drawRun()
 }).catch((e) => say(e.message, true))
 loadMedia().catch((e) => say(e.message, true))
 loadPresets().catch(() => undefined)
 listen()
-if (keep.get('live', '1') !== '1') $('liveBtn').click()
